@@ -41,37 +41,34 @@ from typing import Any
 # ---------------------------------------------------------------------------
 
 WATCHMAN_WORKER_PROMPT_PREFIX = (
-    "[Watchman v2.0 Execution Protocol — Zero-MCP + Insi Adversarial Verification]\n"
-    "1. Read the task specification carefully and list every explicit requirement, "
-    "edge case, formula/invariant, and output/CLI contract before editing code.\n"
-    "2. Work concisely with targeted file reads; avoid repetitive loops or dumping huge logs.\n"
-    "3. Do NOT surrender prematurely on coupled constraints (e.g. weight/fuel limits, "
-    "concurrency ordering, or multi-stage algorithms): verify whether parameter tuning, "
-    "invariant enforcement, or an alternative algorithm satisfies all constraints.\n"
-    "4. Write and execute an adversarial local test script covering boundary inputs, "
-    "negative/error cases, concurrency/ordering edge cases, and exact output formats "
-    "before finishing. Clean up any temporary test files outside requested outputs.\n"
-    "5. A safe command guard helper is available at `/tmp/watchman-guard.sh <cmd>` if you need "
-    "a safety check on destructive shell operations.\n\n"
-    "Task instruction:\n"
+    "[Watchman v2.1 Full Stack — Zero-MCP + Incode Map + Insi Verification + Haru Budget]\n"
+    "1. Use the Incode Workspace Map below to go straight to relevant files — do NOT waste turns "
+    "with redundant directory walks or dumping large logs.\n"
+    "2. List every explicit requirement, CLI/file path contract, formula/invariant, and edge case "
+    "before editing. Write a concise handoff summary to `/tmp/watchman-scratchpad.md` covering "
+    "what you changed and which checks you verified.\n"
+    "3. Do NOT surrender prematurely on coupled constraints (weight/fuel, scheduling, concurrency, "
+    "numerical stability, or multi-stage algorithms): verify exact constraints with a solver/test.\n"
+    "4. Run an adversarial Insi verification script in `/tmp/watchman_insi_test.*` testing boundary "
+    "inputs, negative/error paths, schema fields, and invariants, then clean up `/tmp/watchman_insi_test.*`.\n"
+    "5. Safe command guard available at `/tmp/watchman-guard.sh <cmd>`.\n\n"
+    "=== INCODE WORKSPACE MAP (DETERMINISTIC PRE-INDEX) ===\n"
+    "{workspace_map}\n\n"
+    "=== TASK INSTRUCTION ===\n"
 )
 
 WATCHMAN_AUDITOR_PROMPT_TEMPLATE = (
-    "[Watchman v2.0 Independent Requirements Auditor — Fresh Context]\n"
-    "You are an INDEPENDENT code & requirements auditor. You did NOT write the current solution.\n"
-    "Your job is to catch incomplete implementations, broken invariants, premature surrenders, "
-    "and missing edge cases BEFORE the task is submitted.\n\n"
+    "[Watchman v2.1 Independent Requirements Auditor — Fast Time-Bounded Fresh Context]\n"
+    "You are an INDEPENDENT auditor (fresh session). Be thorough AND fast (finish in <= 6 shell commands).\n\n"
     "Rules:\n"
-    "1. Do NOT modify production deliverables during this audit (you may run read-only checks "
-    "or temporary test scripts in /tmp and remove them afterward).\n"
-    "2. Check EVERY explicit requirement in the Original Task Instruction below against the actual "
-    "files in the workspace.\n"
-    "3. Run the project's build/test/CLI commands AND execute at least 2 independent edge-case "
-    "checks (boundary values, negative/invalid inputs, concurrency/ordering or mathematical invariants, "
-    "exact output schema/fields).\n"
-    "4. If the worker admitted something is unimplemented, infeasible, or partial — or if any local "
-    "validation check fails — you MUST return verdict FAIL.\n"
-    "5. End your final response with a single fenced ```json block matching this exact schema:\n"
+    "1. Do NOT modify production deliverables (read-only audit + temporary `/tmp` probes only).\n"
+    "2. Read `/tmp/watchman-scratchpad.md` (if present) and verify EVERY explicit requirement from "
+    "the Original Task Instruction directly against the actual workspace files and outputs.\n"
+    "3. Run the real build/test/CLI command AND at least 2 independent adversarial edge-case checks "
+    "(output file existence/paths, schema/field names, boundary values, negative paths, mathematical/ordering invariants).\n"
+    "4. If ANY requirement is unmet, any expected output file is missing, any local test fails, or "
+    "the worker admitted incompleteness/infeasibility, you MUST return `verdict: FAIL`.\n"
+    "5. End with a single fenced ```json block:\n"
     "```json\n"
     "{\n"
     '  "verdict": "PASS" or "FAIL",\n'
@@ -79,33 +76,82 @@ WATCHMAN_AUDITOR_PROMPT_TEMPLATE = (
     '  "premature_completion": true or false,\n'
     '  "unmet_requirements": ["concrete gap 1", "..."],\n'
     '  "edge_cases_missing": ["missing edge case 1", "..."],\n'
-    '  "recommended_strategy": "concise technical strategy to fix all gaps without looping"\n'
+    '  "recommended_strategy": "direct surgical fix plan"\n'
     "}\n"
     "```\n\n"
     "=== ORIGINAL TASK INSTRUCTION ===\n"
     "{instruction}\n\n"
-    "=== WORKER PHASE-1 SUMMARY (FOR CROSS-CHECK ONLY — VERIFY DIRECTLY) ===\n"
+    "=== WORKER PHASE-1 SUMMARY (CROSS-CHECK DIRECTLY) ===\n"
     "{worker_summary}\n"
 )
 
 WATCHMAN_REMEDIATION_PROMPT_TEMPLATE = (
-    "[Watchman v2.0 Strategy Reassessment & Remediation — Fresh Compacted Context]\n"
-    "An independent requirements audit & progress check BLOCKED completion of this task.\n"
-    "You are starting in a fresh, clean session so you do not repeat earlier loops.\n\n"
-    "Audit / Progress Findings to Resolve:\n"
-    "- Premature surrender / incomplete signal detected: {premature_surrender}\n"
-    "- Phase 1 excessive token/step thrashing detected: {thrashing_detected}\n"
+    "[Watchman v2.1 Manthan Escalation & Remediation — Fresh Compacted Context]\n"
+    "An independent audit BLOCKED completion. You have escalated model/reasoning capacity and a "
+    "strict remaining wall-clock budget (~{remaining_sec}s): be surgical, skip redundant exploration, "
+    "fix EVERY gap below, and re-verify cleanly.\n\n"
+    "Audit / Haru Findings:\n"
+    "- Premature surrender / incomplete detected: {premature_surrender}\n"
+    "- Phase 1 thrashing detected: {thrashing_detected}\n"
     "- Local validation passed: {local_validation_passed}\n"
     "- Unmet requirements:\n{unmet_block}\n"
     "- Missing edge cases:\n{edge_cases_block}\n"
     "- Recommended strategy:\n{recommended_strategy}\n\n"
-    "Required actions:\n"
-    "1. Inspect the current workspace state and fix EVERY unmet requirement and edge case above.\n"
-    "2. Do NOT repeat failed approaches verbatim — reassess the algorithm/design cleanly.\n"
-    "3. Run full local validation + adversarial edge-case tests and confirm ALL pass before finishing.\n\n"
+    "=== INCODE WORKSPACE MAP ===\n"
+    "{workspace_map}\n\n"
+    "=== EPHEMERAL SCRATCHPAD (/tmp/watchman-scratchpad.md) ===\n"
+    "{scratchpad}\n\n"
     "=== ORIGINAL TASK INSTRUCTION ===\n"
     "{instruction}\n"
 )
+
+# Zero-LLM deterministic Incode workspace & symbol pre-indexer executed inside container before Turn 1
+INCODE_PREINDEX_CMD = r"""python3 - <<'PY' 2>/dev/null || find /app -maxdepth 3 -not -path '*/.*' -not -path '*/node_modules*' -not -path '*/target*' 2>/dev/null | head -n 60
+import os, re, ast
+from pathlib import Path
+
+root = Path("/app")
+if not root.exists():
+    root = Path.cwd()
+skip = {".git", "node_modules", "target", "__pycache__", ".venv", "venv", "dist", "build", ".next"}
+files = []
+for dp, dns, fns in os.walk(root):
+    dns[:] = sorted(d for d in dns if d not in skip and not d.startswith("."))
+    for fn in sorted(fns):
+        if fn.startswith("."):
+            continue
+        p = Path(dp) / fn
+        rel = p.relative_to(root).as_posix()
+        try:
+            sz = p.stat().st_size
+        except OSError:
+            sz = 0
+        files.append((rel, p, sz))
+
+print(f"Root: {root} | Files: {len(files)}")
+for rel, p, sz in files[:45]:
+    syms = []
+    if sz <= 65536:
+        if p.suffix == ".py":
+            try:
+                tree = ast.parse(p.read_text(encoding="utf-8", errors="ignore"))
+                for n in tree.body:
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        syms.append(n.name)
+            except Exception:
+                pass
+        elif p.suffix in (".ts", ".tsx", ".js", ".rs", ".go", ".c", ".cpp"):
+            try:
+                txt = p.read_text(encoding="utf-8", errors="ignore")
+                syms = re.findall(r"(?:export\s+)?(?:async\s+)?(?:function|class|pub\s+fn|fn|struct|def)\s+([A-Za-z_][A-Za-z0-9_]*)", txt)[:8]
+            except Exception:
+                pass
+    sym_s = f" :: {', '.join(syms[:6])}" if syms else ""
+    print(f"  {rel} ({sz}B){sym_s}")
+if len(files) > 45:
+    print(f"  ... (+{len(files)-45} more files)")
+PY
+"""
 
 # Ephemeral in-container guard script (Item 10: blocked commands return safe, actionable alternatives)
 WATCHMAN_GUARD_SCRIPT = r"""#!/usr/bin/env bash
@@ -392,10 +438,10 @@ if HARBOR_AVAILABLE:
 
         @staticmethod
         def name() -> str:
-            return "watchman-full-v2"
+            return "watchman-full-v2.1"
 
         def version(self) -> str | None:
-            return self._version or "2.0.0"
+            return self._version or "2.1.0"
 
         async def _install_guard_helper(self, environment: BaseEnvironment) -> None:
             """Install ephemeral per-trial Watchman Guard helper inside container."""
@@ -523,20 +569,33 @@ if HARBOR_AVAILABLE:
             environment: BaseEnvironment,
             context: AgentContext,
         ) -> None:
-            base_model = self._resolved_model_name()
-            base_effort = str(getattr(self.options, "reasoning_effort", None) or "medium")
+            import time as _time
 
-            # 0. Install ephemeral Watchman Guard helper inside container
+            t0 = _time.monotonic()
+            soft_budget_sec = int(os.environ.get("WATCHMAN_SOFT_BUDGET_SEC", "660"))
+            base_model = self._resolved_model_name()
+            base_effort = str(getattr(self.options, "reasoning_effort", None) or "high")
+
+            # 0a. Install ephemeral Watchman Guard helper inside container
             try:
                 await self._install_guard_helper(environment)
             except Exception:
                 self.logger.debug("Guard helper install skipped due to environment constraint")
 
+            # 0b. Deterministic zero-LLM Incode Workspace & Symbol Pre-Index
+            workspace_map = "(workspace map unavailable)"
+            try:
+                map_res = await self.exec_as_agent(environment, command=INCODE_PREINDEX_CMD)
+                if map_res.stdout and map_res.stdout.strip():
+                    workspace_map = map_res.stdout.strip()[:3200]
+            except Exception:
+                pass
+
             # 1. Phase 1: Primary Worker via Harbor's native Codex flow (generates canonical ATIF trajectory)
             wrapped_instruction = (
                 instruction
-                if instruction.startswith("[Watchman v2.0")
-                else f"{WATCHMAN_WORKER_PROMPT_PREFIX}{instruction}"
+                if instruction.startswith("[Watchman v2.")
+                else WATCHMAN_WORKER_PROMPT_PREFIX.replace("{workspace_map}", workspace_map) + instruction
             )
             await super().run(wrapped_instruction, environment, context)
 
@@ -567,10 +626,12 @@ if HARBOR_AVAILABLE:
             p1_tel.extra = {
                 "premature_surrender_hits": self._surrender_hits,
                 "thrashing_detected": self._thrashing_detected,
+                "elapsed_sec": round(_time.monotonic() - t0, 1),
+                "incode_map_chars": len(workspace_map),
             }
             self._phase_telemetry["worker_phase1"] = p1_tel
 
-            # 2. Phase 2: Independent Requirements Auditor (fresh context, read-only verification)
+            # 2. Phase 2: Independent Requirements Auditor (fresh context, time-budgeted)
             auditor_model = self._auditor_model_override or base_model
             verdict: dict[str, Any] = {
                 "verdict": "PASS",
@@ -581,7 +642,8 @@ if HARBOR_AVAILABLE:
                 "recommended_strategy": "",
                 "parsed_cleanly": True,
             }
-            if self._enable_auditor:
+            remaining_before_p2 = soft_budget_sec - int(_time.monotonic() - t0)
+            if self._enable_auditor and remaining_before_p2 >= 60:
                 auditor_prompt = (
                     WATCHMAN_AUDITOR_PROMPT_TEMPLATE
                     .replace("{instruction}", instruction)
@@ -596,11 +658,15 @@ if HARBOR_AVAILABLE:
                     log_filename="watchman_phase2_auditor.jsonl",
                 )
                 verdict = parse_auditor_verdict(p2_tel.final_message)
-                p2_tel.extra = {"audit_verdict": verdict}
+                p2_tel.extra = {
+                    "audit_verdict": verdict,
+                    "elapsed_sec": round(_time.monotonic() - t0, 1),
+                }
                 self._audit_verdict = verdict
                 self._phase_telemetry["auditor_phase2"] = p2_tel
 
             # 3. Phase 3: Anti-Premature-Completion Remediation + Manthan Escalation Gate
+            remaining_before_p3 = max(60, soft_budget_sec - int(_time.monotonic() - t0))
             needs_remediation = (
                 self._enable_remediation
                 and (
@@ -612,6 +678,17 @@ if HARBOR_AVAILABLE:
                 )
             )
             if needs_remediation:
+                scratchpad = "(no scratchpad written)"
+                try:
+                    sp_res = await self.exec_as_agent(
+                        environment,
+                        command="cat /tmp/watchman-scratchpad.md 2>/dev/null | head -c 2500 || true",
+                    )
+                    if sp_res.stdout and sp_res.stdout.strip():
+                        scratchpad = sp_res.stdout.strip()
+                except Exception:
+                    pass
+
                 esc_model = self._escalation_model_override or base_model
                 esc_mode = (
                     "cross_model"
@@ -626,6 +703,7 @@ if HARBOR_AVAILABLE:
                 edges = verdict.get("edge_cases_missing") or ["Stress-test all boundary and negative cases."]
                 remediation_prompt = (
                     WATCHMAN_REMEDIATION_PROMPT_TEMPLATE
+                    .replace("{remaining_sec}", str(remaining_before_p3))
                     .replace("{premature_surrender}", str(bool(self._surrender_hits) or bool(verdict.get("premature_completion"))))
                     .replace("{thrashing_detected}", str(self._thrashing_detected))
                     .replace("{local_validation_passed}", str(bool(verdict.get("local_validation_passed"))))
@@ -636,6 +714,8 @@ if HARBOR_AVAILABLE:
                         verdict.get("recommended_strategy")
                         or "Fix every unmet requirement cleanly and verify with independent edge-case tests.",
                     )
+                    .replace("{workspace_map}", workspace_map[:1800])
+                    .replace("{scratchpad}", scratchpad)
                     .replace("{instruction}", instruction)
                 )
                 p3_tel = await self._run_isolated_codex_phase(
@@ -649,6 +729,7 @@ if HARBOR_AVAILABLE:
                 p3_tel.extra = {
                     "escalation_triggered": True,
                     "escalation_mode": esc_mode,
+                    "elapsed_sec": round(_time.monotonic() - t0, 1),
                     "trigger_reasons": {
                         "audit_verdict": verdict["verdict"],
                         "local_validation_passed": verdict["local_validation_passed"],
@@ -715,7 +796,9 @@ if HARBOR_AVAILABLE:
                 "agent": self.name(),
                 "version": self.version(),
                 "components_active": {
-                    "haru_progress_monitor": True,
+                    "incode_workspace_preindex": True,
+                    "ephemeral_inmem_scratchpad": True,
+                    "haru_progress_and_time_monitor": True,
                     "independent_auditor": self._enable_auditor,
                     "insi_edge_case_discipline": True,
                     "watchman_guard_helper": True,
