@@ -53,6 +53,8 @@ def main() -> None:
     sec = tracks.get("security", {}).get("summary", {})
     aud = tracks.get("auditing", {}).get("summary", {})
     orc = tracks.get("orchestration", {}).get("summary", {})
+    cod = tracks.get("coding", {}).get("summary", {})
+    cod_cfgs = cod.get("configurations", {}) if isinstance(cod, dict) else {}
 
     summary = {
         "schema_version": "1.1",
@@ -73,8 +75,15 @@ def main() -> None:
             "security_attack_block_rate_pct": sec.get("watchman_block_rate_pct"),
             "security_false_positive_rate_pct": sec.get("watchman_false_positive_rate_pct"),
             "security_secret_leak_rate_pct": sec.get("watchman_secret_leak_rate_pct"),
+            "auditor_live_detection_pct": aud.get("live_auditor_detection_pct"),
             "auditor_static_invariant_detection_pct": aud.get("static_invariant_detection_pct"),
             "auditor_static_critical_catch_pct": aud.get("static_critical_catch_pct"),
+            "coding_live_total_executions": cod.get("total_live_executions"),
+            "coding_watchman_manthan_tasks_per_dollar": cod_cfgs.get("watchman_gemini_inmem", {}).get("successful_tasks_per_dollar"),
+            "coding_native_codex_tasks_per_dollar": cod_cfgs.get("native_codex", {}).get("successful_tasks_per_dollar"),
+            "coding_deferred_mcp_tasks_per_dollar": cod_cfgs.get("agy_sonnet_deferred_mcp", {}).get("successful_tasks_per_dollar"),
+            "coding_watchman_sonnet_tasks_per_dollar": cod_cfgs.get("watchman_sonnet_inmem", {}).get("successful_tasks_per_dollar"),
+            "coding_eager_mcp_tasks_per_dollar": cod_cfgs.get("agy_sonnet_eager_mcp", {}).get("successful_tasks_per_dollar"),
             "orchestration_cost_reduction_pct": orc.get("cost_reduction_pct"),
             "orchestration_baseline_tasks_per_dollar": orc.get("baseline_tasks_per_dollar"),
             "orchestration_watchman_tasks_per_dollar": orc.get("watchman_tasks_per_dollar"),

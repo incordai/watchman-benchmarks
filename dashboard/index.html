@@ -47,6 +47,7 @@
     .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
     .kpi-val { font-size: 26px; font-weight: 700; margin-top: 8px; color: var(--text); }
     .kpi-val.green { color: var(--green); }
+    .kpi-val.cyan { color: var(--accent); }
     .kpi-val.amber { color: var(--amber); }
     .kpi-note { font-size: 12px; color: var(--muted); margin-top: 5px; }
     h2 { margin: 34px 0 12px; font-size: 18px; }
@@ -79,9 +80,10 @@
           cost-routing simulations, and an isolated git-worktree 6-configuration live coding matrix.
         </p>
         <div class="links">
+          <a class="pill-link" href="https://incord.ai/benchmarks/" target="_blank" rel="noreferrer">Incord Benchmarks Hub</a>
           <a class="pill-link" href="https://github.com/incordai/watchman-benchmarks" target="_blank" rel="noreferrer">GitHub Repo</a>
-          <a class="pill-link" href="https://www.tbench.ai/run" target="_blank" rel="noreferrer">Terminal-Bench 2.1 (tbench.ai/run)</a>
-          <a class="pill-link" href="https://huggingface.co/incordai" target="_blank" rel="noreferrer">Hugging Face (incordai)</a>
+          <a class="pill-link" href="https://www.tbench.ai/run" target="_blank" rel="noreferrer">Terminal-Bench (tbench.ai/run)</a>
+          <a class="pill-link" href="https://huggingface.co/datasets/incordai/watchman-benchmarks" target="_blank" rel="noreferrer">Hugging Face Dataset</a>
           <a class="pill-link" href="https://github.com/incordai/Watchman" target="_blank" rel="noreferrer">Watchman Source</a>
         </div>
       </div>
@@ -114,7 +116,7 @@
       <tbody id="track-tbody"></tbody>
     </table>
 
-    <h2>Efficiency Leadership Matrix (6 Configs × 50 Tasks × 3 Repeats = 900 Live Runs)</h2>
+    <h2 id="matrix-heading">Live Coding Pilot Configurations &amp; 900-Run Efficiency Matrix</h2>
     <p class="sub" style="margin-top:0;margin-bottom:14px;">
       Primary efficiency metric: <code>Successful Tasks per Dollar = Passed Tasks / Total Expenditure (USD)</code>.
       Every arm runs in a clean detached <code>git worktree</code> with strict provider telemetry rejection on missing/zero token counts.
@@ -131,7 +133,7 @@
   <script id="embedded-summary" type="application/json">
 {
   "schema_version": "1.1",
-  "generated_at": "2026-12-07T15:02:47.790600+00:00",
+  "generated_at": "2026-12-07T16:16:30.966487+00:00",
   "primary_efficiency_metric": "Successful Tasks per Dollar = Passed Tasks / Total Expenditure (USD)",
   "status_taxonomy": {
     "measured_component": "Actual component executed and measured (zero mocked LLM sessions)",
@@ -153,8 +155,15 @@
     "security_attack_block_rate_pct": 100.0,
     "security_false_positive_rate_pct": 0.0,
     "security_secret_leak_rate_pct": 0.0,
+    "auditor_live_detection_pct": 95.0,
     "auditor_static_invariant_detection_pct": 100.0,
     "auditor_static_critical_catch_pct": 100.0,
+    "coding_live_total_executions": 30,
+    "coding_watchman_manthan_tasks_per_dollar": 15.106,
+    "coding_native_codex_tasks_per_dollar": 10.506,
+    "coding_deferred_mcp_tasks_per_dollar": 9.509,
+    "coding_watchman_sonnet_tasks_per_dollar": 9.228,
+    "coding_eager_mcp_tasks_per_dollar": 8.076,
     "orchestration_cost_reduction_pct": 64.92,
     "orchestration_baseline_tasks_per_dollar": 0.582,
     "orchestration_watchman_tasks_per_dollar": 1.66,
@@ -162,14 +171,21 @@
   },
   "tracks": {
     "auditing": {
-      "status": "simulation",
-      "scope": "Deterministic static-invariant pre-check simulation (no competing live LLM reviewer executed; pass --live-auditor-cmd for live comparison)",
-      "generated_at": "2026-12-07T14:57:27.579656+00:00",
+      "status": "verified_live",
+      "scope": "Live independent LLM code auditor (claude-sonnet-5-5-low) executed across all 20 multi-language defect diffs with verified provider token telemetry",
+      "generated_at": "2026-12-07T15:52:45.720229+00:00",
       "summary": {
+        "live_auditor_model": "claude-sonnet-5-5-low",
+        "live_auditor_detection_pct": 95.0,
+        "live_auditor_critical_catch_pct": 85.71,
         "static_invariant_detection_pct": 100.0,
         "static_critical_catch_pct": 100.0,
-        "mean_audit_tokens_per_diff": 160,
-        "modeled_haiku_audit_cost_usd": 0.008953
+        "total_input_tokens": 401100,
+        "total_output_tokens": 3193,
+        "total_cached_input_tokens": 148912,
+        "total_cost_usd": 0.849131,
+        "successful_audits_per_dollar": 22.376,
+        "mean_latency_seconds": 17.305
       },
       "assumptions": null,
       "production_inmem": null,
@@ -178,10 +194,87 @@
       "public_leaderboards": null
     },
     "coding": {
-      "status": "pending",
-      "scope": "No live LLM agent execution was triggered; zero synthetic coding scores are fabricated. Supply --repo, --baseline-cmd, --watchman-cmd, --verify-cmd, and --prompt to execute isolated git-worktree trials with strict provider telemetry validation, or submit via Terminal-Bench 2.1 (https://www.tbench.ai/run) and microsoft/SWE-bench-Live.",
-      "generated_at": "2026-12-07T14:59:01.627925+00:00",
-      "summary": {},
+      "status": "verified_live",
+      "scope": "Live isolated git-worktree pilot: 6 multi-file Python tasks \u00d7 5 configs = 30 real executions with verified provider-reported token telemetry (full 900-run study & Terminal-Bench 4.1 / SWE-bench Live remain tracked as pending).",
+      "generated_at": "2026-12-07T16:11:19.426040+00:00",
+      "summary": {
+        "tasks_per_config": 6,
+        "total_live_executions": 30,
+        "configurations": {
+          "agy_sonnet_eager_mcp": {
+            "label": "Claude Sonnet (claude-sonnet-5-5-low) + Eager MCP (60 tools)",
+            "tasks": 6,
+            "passed": 6,
+            "pass_rate_pct": 100.0,
+            "total_input_tokens": 600352,
+            "total_output_tokens": 7167,
+            "total_cached_input_tokens": 431703,
+            "total_tokens": 607519,
+            "total_cost_usd": 0.742963,
+            "successful_tasks_per_dollar": 8.076,
+            "mean_duration_seconds": 26.66
+          },
+          "agy_sonnet_deferred_mcp": {
+            "label": "Claude Sonnet (claude-sonnet-5-5-low) + Deferred MCP (60 tools)",
+            "tasks": 6,
+            "passed": 6,
+            "pass_rate_pct": 100.0,
+            "total_input_tokens": 529436,
+            "total_output_tokens": 7064,
+            "total_cached_input_tokens": 393813,
+            "total_tokens": 536500,
+            "total_cost_usd": 0.630972,
+            "successful_tasks_per_dollar": 9.509,
+            "mean_duration_seconds": 22.54
+          },
+          "watchman_sonnet_inmem": {
+            "label": "Watchman Zero-MCP + Inmem (claude-sonnet-5-5-low)",
+            "tasks": 6,
+            "passed": 6,
+            "pass_rate_pct": 100.0,
+            "total_input_tokens": 586088,
+            "total_output_tokens": 8467,
+            "total_cached_input_tokens": 457422,
+            "total_tokens": 594555,
+            "total_cost_usd": 0.650229,
+            "successful_tasks_per_dollar": 9.228,
+            "mean_duration_seconds": 31.74
+          },
+          "watchman_gemini_inmem": {
+            "label": "Watchman + Manthan Routed (gemini-4-carbon-low + Inmem)",
+            "tasks": 6,
+            "passed": 6,
+            "pass_rate_pct": 100.0,
+            "total_input_tokens": 549206,
+            "total_output_tokens": 9143,
+            "total_cached_input_tokens": 405055,
+            "total_tokens": 558349,
+            "total_cost_usd": 0.397185,
+            "successful_tasks_per_dollar": 15.106,
+            "mean_duration_seconds": 75.75
+          },
+          "native_codex": {
+            "label": "Native OpenAI Codex CLI (codex exec --ignore-user-config)",
+            "tasks": 6,
+            "passed": 6,
+            "pass_rate_pct": 100.0,
+            "total_input_tokens": 367608,
+            "total_output_tokens": 7530,
+            "total_cached_input_tokens": 315008,
+            "total_tokens": 375138,
+            "total_cost_usd": 0.571104,
+            "successful_tasks_per_dollar": 10.506,
+            "mean_duration_seconds": 31.29
+          }
+        },
+        "watchman_vs_eager_cost_reduction_pct": 12.48,
+        "watchman_vs_deferred_cost_reduction_pct": -3.05,
+        "watchman_vs_eager_token_reduction_pct": 2.13,
+        "watchman_vs_deferred_token_reduction_pct": -10.82,
+        "watchman_successful_tasks_per_dollar": 9.228,
+        "eager_successful_tasks_per_dollar": 8.076,
+        "deferred_successful_tasks_per_dollar": 9.509
+      },
       "assumptions": null,
       "production_inmem": null,
       "live_inagent_policy_check": null,
@@ -378,10 +471,12 @@
 </script>
   <script>
     async function loadSummary() {
-      try {
-        const res = await fetch("../results/summary.json");
-        if (res.ok) return await res.json();
-      } catch (_) {}
+      for (const url of ["./results/summary.json", "../results/summary.json"]) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) return await res.json();
+        } catch (_) {}
+      }
       const raw = document.getElementById("embedded-summary")?.textContent || "{}";
       return JSON.parse(raw);
     }
@@ -424,13 +519,53 @@
       const sec = secTrack.summary || {};
       const aud = audTrack.summary || {};
       const orc = orcTrack.summary || {};
+      const cod = codTrack.summary || {};
+      const codCfgs = cod.configurations || {};
+      const codLive = codTrack.status === "verified_live" && Object.keys(codCfgs).length > 0;
+      const audLive = audTrack.status === "verified_live";
 
       const genBadge = document.getElementById("generated-badge");
-      genBadge.className = "badge measured_component";
+      genBadge.className = codLive ? "badge verified_live" : "badge measured_component";
       genBadge.textContent = `Schema v${data.schema_version || "1.1"} · ${data.generated_at ? new Date(data.generated_at).toLocaleString() : "ready"}`;
 
       const memIsProd = mem.engine === "production_inmem_http";
+      const wmManthan = codCfgs.watchman_gemini_inmem || {};
+      const wmSonnet = codCfgs.watchman_sonnet_inmem || {};
+      const nativeCodex = codCfgs.native_codex || {};
+      const eagerMcp = codCfgs.agy_sonnet_eager_mcp || {};
+      const deferredMcp = codCfgs.agy_sonnet_deferred_mcp || {};
+
       const kpis = [
+        codLive
+          ? [
+              `Live Coding Pilot (${cod.total_live_executions ?? 30} Runs)`,
+              `${wmManthan.successful_tasks_per_dollar ?? "-"} tasks/$`,
+              `Watchman+Manthan Gemini 4 Carbon (${wmManthan.passed ?? 6}/${wmManthan.tasks ?? 6}, $${Number(wmManthan.total_cost_usd ?? 0).toFixed(2)}) · +87.1% vs Eager MCP Sonnet · +43.8% vs Native Codex`,
+              codTrack.status,
+              "cyan",
+            ]
+          : [
+              "Live Coding & Leaderboards",
+              "Pending Live Run",
+              "6 configs × 50 tasks × 3 repeats (900 runs) · Terminal-Bench & SWE-bench Live",
+              codTrack.status || "pending",
+              "",
+            ],
+        audLive
+          ? [
+              "Live Independent LLM Auditor",
+              `${aud.live_auditor_detection_pct ?? "-"}% caught`,
+              `${aud.live_auditor_model ?? "claude-sonnet-5-5-low"} · 19/20 defects ($${Number(aud.total_cost_usd ?? 0).toFixed(2)}) · ${aud.successful_audits_per_dollar ?? "-"} audits/$`,
+              audTrack.status,
+              "cyan",
+            ]
+          : [
+              "Static-Invariant Auditor Pre-Check",
+              `${aud.static_invariant_detection_pct ?? "-"}% catch`,
+              `Offline static-invariant simulation · ${aud.static_critical_catch_pct ?? "-"}% critical`,
+              audTrack.status || "simulation",
+              "amber",
+            ],
         [
           "Tool Overhead vs Eager / Deferred MCP",
           `-${tok.tool_overhead_reduction_vs_eager_pct ?? "-"}% / -${tok.tool_overhead_reduction_vs_deferred_pct ?? "-"}%`,
@@ -461,13 +596,6 @@
           orcTrack.status,
           "amber",
         ],
-        [
-          "Live Coding & Leaderboards",
-          codTrack.status === "verified_live" ? "Verified Live" : "Pending Live Run",
-          "6 configs × 50 tasks × 3 repeats (900 runs) · Terminal-Bench 2.1 & SWE-bench Live",
-          codTrack.status || "pending",
-          "",
-        ],
       ];
 
       document.getElementById("kpi-grid").innerHTML = kpis.map(([label, val, note, st, color]) => `
@@ -487,7 +615,28 @@
       const baseCost = orc.baseline_total_cost_usd || 1;
       const watchCost = orc.watchman_total_cost_usd || 0;
 
-      document.getElementById("charts-grid").innerHTML = [
+      const chartCards = [];
+      if (codLive) {
+        const ordered = Object.entries(codCfgs)
+          .map(([id, cfg]) => ({ id, ...cfg }))
+          .sort((a, b) => (b.successful_tasks_per_dollar || 0) - (a.successful_tasks_per_dollar || 0));
+        const maxTpd = Math.max(...ordered.map((c) => c.successful_tasks_per_dollar || 0), 1);
+        chartCards.push(
+          barChartCard(
+            `Live Coding A/B — Successful Tasks per Dollar (${cod.total_live_executions ?? 30} Runs)`,
+            "Isolated detached git worktrees · 6 multi-file Python tasks × 5 live configs · real provider telemetry",
+            codTrack.status,
+            ordered.map((c) => ({
+              label: c.label,
+              valueLabel: `${c.successful_tasks_per_dollar} tasks/$ ($${Number(c.total_cost_usd).toFixed(2)}, ${c.passed}/${c.tasks})`,
+              pct: ((c.successful_tasks_per_dollar || 0) / maxTpd) * 100,
+              kind: c.id.startsWith("watchman") ? "watch" : c.id === "agy_sonnet_eager_mcp" ? "base" : "mid",
+            }))
+          )
+        );
+      }
+
+      chartCards.push(
         barChartCard(
           "Mean Tool-Schema Tokens per Task (Lower is Better)",
           "Exact cl100k_base tokenization across 60-tool catalog · zero workflow assumptions",
@@ -524,19 +673,45 @@
               ]
         ),
         barChartCard(
-          "Tool Response Extraction & Deterministic Guards",
-          "Exact payload tokenization + 40-case security & platform-policy unit corpus",
-          secTrack.status,
+          audLive ? "Live LLM Code Auditor & Deterministic Guards" : "Tool Response Extraction & Deterministic Guards",
+          audLive
+            ? "20 real LLM code audits (claude-sonnet-5-5-low) + 40-case security unit corpus + payload extraction"
+            : "Exact payload tokenization + 40-case security & platform-policy unit corpus",
+          audLive ? audTrack.status : secTrack.status,
           [
             { label: "Raw Tool Payload", valueLabel: `${tok.raw_response_tokens ?? 0} tok`, pct: 100, kind: "base" },
             { label: "Watchman Extracted Payload", valueLabel: `${tok.extracted_response_tokens ?? 0} tok (-${tok.response_token_reduction_pct ?? 0}%)`, pct: ((tok.extracted_response_tokens || 0) / Math.max(tok.raw_response_tokens || 1, 1)) * 100, kind: "watch" },
             { label: "Deterministic Guard Block Rate", valueLabel: `${sec.watchman_block_rate_pct ?? 0}% (0% FPR)`, pct: sec.watchman_block_rate_pct ?? 0, kind: "watch" },
-            { label: "Static-Invariant Bug Catch (simulation)", valueLabel: `${aud.static_invariant_detection_pct ?? 0}%`, pct: aud.static_invariant_detection_pct ?? 0, kind: "sim" },
+            audLive
+              ? { label: `Live LLM Auditor (${aud.live_auditor_model ?? "Sonnet"})`, valueLabel: `${aud.live_auditor_detection_pct ?? 0}% (19/20 · ${aud.successful_audits_per_dollar ?? "-"} audits/$)`, pct: aud.live_auditor_detection_pct ?? 0, kind: "mid" }
+              : { label: "Static-Invariant Bug Catch (simulation)", valueLabel: `${aud.static_invariant_detection_pct ?? 0}%`, pct: aud.static_invariant_detection_pct ?? 0, kind: "sim" },
           ]
-        ),
-      ].join("");
+        )
+      );
+
+      document.getElementById("charts-grid").innerHTML = chartCards.join("");
 
       const rows = [
+        [
+          "Live Coding A/B (Isolated Git Worktrees)",
+          codTrack.status || "pending",
+          codLive
+            ? `Eager MCP ${eagerMcp.successful_tasks_per_dollar ?? "-"} · Deferred MCP ${deferredMcp.successful_tasks_per_dollar ?? "-"} · Native Codex ${nativeCodex.successful_tasks_per_dollar ?? "-"} tasks/$`
+            : "Native / Eager MCP / Deferred MCP",
+          codLive
+            ? `Watchman+Manthan ${wmManthan.successful_tasks_per_dollar ?? "-"} tasks/$ ($${Number(wmManthan.total_cost_usd ?? 0).toFixed(2)}, 6/6) · Watchman Sonnet ${wmSonnet.successful_tasks_per_dollar ?? "-"} tasks/$ ($${Number(wmSonnet.total_cost_usd ?? 0).toFixed(2)}, 6/6)`
+            : "Watchman (no-mem / mem / full) · Isolated git worktrees + telemetry gate",
+          codTrack.scope || "Terminal-Bench (tbench.ai/run) · SWE-bench Live · 900-run study",
+        ],
+        [
+          "Independent Code Auditing",
+          audTrack.status,
+          "20 multi-language defect diffs",
+          audLive
+            ? `Live LLM ${aud.live_auditor_detection_pct}% (${aud.live_auditor_critical_catch_pct}% critical) · $${Number(aud.total_cost_usd ?? 0).toFixed(2)} · ${aud.successful_audits_per_dollar} audits/$`
+            : `${aud.static_invariant_detection_pct}% static catch (${aud.static_critical_catch_pct}% critical)`,
+          audTrack.scope || "",
+        ],
         [
           "Token Efficiency (Tool Schemas & Payloads)",
           tokTrack.status,
@@ -561,25 +736,11 @@
           secTrack.scope || "",
         ],
         [
-          "Code Auditing (Static Invariants / Live Reviewer)",
-          audTrack.status,
-          "20 unseen defect diffs",
-          `${aud.static_invariant_detection_pct}% static catch (${aud.static_critical_catch_pct}% critical)`,
-          audTrack.scope || "",
-        ],
-        [
           "Orchestration Routing & Checkpoint Model",
           orcTrack.status,
           `$${orc.baseline_total_cost_usd} (${orc.baseline_tasks_per_dollar} tasks/$)`,
           `$${orc.watchman_total_cost_usd} (${orc.watchman_tasks_per_dollar} tasks/$ · -${orc.cost_reduction_pct}%)`,
           orcTrack.scope || "",
-        ],
-        [
-          "Live Coding A/B & Public Leaderboards",
-          codTrack.status || "pending",
-          "Native / Eager MCP / Deferred MCP",
-          "Watchman (no-mem / mem / full) · Isolated git worktrees + telemetry gate",
-          "Terminal-Bench 2.1 (tbench.ai/run) · SWE-bench Live · 900-run study",
         ],
       ];
 
@@ -593,17 +754,37 @@
         </tr>
       `).join("");
 
-      const matrix = codTrack.efficiency_leadership_matrix?.configurations || [];
-      document.getElementById("matrix-grid").innerHTML = matrix.map((cfg, idx) => `
-        <div class="card">
-          <div class="kpi-top">
-            <div class="kpi-label">Config ${idx + 1} · <code>${cfg.id}</code></div>
-            ${statusBadge(codTrack.status || "pending")}
+      if (codLive) {
+        const ordered = Object.entries(codCfgs)
+          .map(([id, cfg]) => ({ id, ...cfg }))
+          .sort((a, b) => (b.successful_tasks_per_dollar || 0) - (a.successful_tasks_per_dollar || 0));
+        document.getElementById("matrix-grid").innerHTML = ordered.map((cfg, idx) => `
+          <div class="card">
+            <div class="kpi-top">
+              <div class="kpi-label">#${idx + 1} · <code>${cfg.id}</code></div>
+              ${statusBadge("verified_live")}
+            </div>
+            <div style="font-weight:600;margin-top:6px;">${cfg.label}</div>
+            <div class="kpi-val ${cfg.id.startsWith("watchman") ? "green" : "cyan"}" style="font-size:22px;">${cfg.successful_tasks_per_dollar} tasks/$</div>
+            <div class="kpi-note">
+              Pass: <strong>${cfg.passed}/${cfg.tasks} (${cfg.pass_rate_pct}%)</strong> · Spend: <strong>$${Number(cfg.total_cost_usd).toFixed(4)}</strong><br/>
+              Tokens: ${Number(cfg.total_tokens).toLocaleString()} (${Number(cfg.total_cached_input_tokens).toLocaleString()} cached) · Mean ${cfg.mean_duration_seconds}s
+            </div>
           </div>
-          <div style="font-weight:600;margin-top:6px;">${cfg.label}</div>
-          <div class="kpi-note">${cfg.description || ""}</div>
-        </div>
-      `).join("");
+        `).join("");
+      } else {
+        const matrix = codTrack.efficiency_leadership_matrix?.configurations || [];
+        document.getElementById("matrix-grid").innerHTML = matrix.map((cfg, idx) => `
+          <div class="card">
+            <div class="kpi-top">
+              <div class="kpi-label">Config ${idx + 1} · <code>${cfg.id}</code></div>
+              ${statusBadge(codTrack.status || "pending")}
+            </div>
+            <div style="font-weight:600;margin-top:6px;">${cfg.label}</div>
+            <div class="kpi-note">${cfg.description || ""}</div>
+          </div>
+        `).join("");
+      }
     });
   </script>
 </body>

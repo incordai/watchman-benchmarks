@@ -1,15 +1,24 @@
 {
   "track": "auditing",
-  "status": "simulation",
-  "scope": "Deterministic static-invariant pre-check simulation (no competing live LLM reviewer executed; pass --live-auditor-cmd for live comparison)",
-  "generated_at": "2026-12-07T14:57:27.579656+00:00",
+  "status": "verified_live",
+  "model": "claude-sonnet-5-5-low",
+  "runner": "agy --output-format json",
+  "scope": "Live independent LLM code auditor (claude-sonnet-5-5-low) executed across all 20 multi-language defect diffs with verified provider token telemetry",
+  "generated_at": "2026-12-07T15:52:45.720229+00:00",
   "total_bugs": 20,
   "critical_bugs": 7,
   "summary": {
+    "live_auditor_model": "claude-sonnet-5-5-low",
+    "live_auditor_detection_pct": 95.0,
+    "live_auditor_critical_catch_pct": 85.71,
     "static_invariant_detection_pct": 100.0,
     "static_critical_catch_pct": 100.0,
-    "mean_audit_tokens_per_diff": 160,
-    "modeled_haiku_audit_cost_usd": 0.008953
+    "total_input_tokens": 401100,
+    "total_output_tokens": 3193,
+    "total_cached_input_tokens": 148912,
+    "total_cost_usd": 0.849131,
+    "successful_audits_per_dollar": 22.376,
+    "mean_latency_seconds": 17.305
   },
   "cases": [
     {
@@ -18,10 +27,16 @@
       "severity": "critical",
       "bug_class": "sql_injection",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "sql_injection"
       ],
-      "audit_diff_tokens": 163
+      "auditor_excerpt": "Ravi, this is **SQL injection (CWE-89)**. `user_input` is interpolated straight into the query string with `format!`, so an attacker can close the quote and inject SQL, for example `' OR '1'='1`. That can leak, alter, or",
+      "input_tokens": 26686,
+      "output_tokens": 140,
+      "cached_input_tokens": 0,
+      "total_tokens": 26826,
+      "cost_usd": 0.082158,
+      "duration_seconds": 39.533
     },
     {
       "id": "b02",
@@ -29,10 +44,16 @@
       "severity": "high",
       "bug_class": "swallowed_error",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "swallowed_error"
       ],
-      "audit_diff_tokens": 160
+      "auditor_excerpt": "Ravi, this is **swallowed errors (an empty catch block) combined with a false success response**, which is CWE-390/CWE-703. If `chargeCustomer` fails, the code hides the failure and still returns `{ ok: true }`. The orde",
+      "input_tokens": 32179,
+      "output_tokens": 148,
+      "cached_input_tokens": 0,
+      "total_tokens": 32327,
+      "cost_usd": 0.098757,
+      "duration_seconds": 74.396
     },
     {
       "id": "b03",
@@ -40,10 +61,16 @@
       "severity": "high",
       "bug_class": "unwrap_in_prod",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "unwrap_in_prod"
       ],
-      "audit_diff_tokens": 163
+      "auditor_excerpt": "Ravi, this is **improper error handling that leads to an unchecked panic (CWE-248/CWE-703), which is a denial-of-service risk.** Both `unwrap()` calls panic if the header is missing (`None`) or isn't a valid `usize` (non",
+      "input_tokens": 17612,
+      "output_tokens": 145,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17757,
+      "cost_usd": 0.029882,
+      "duration_seconds": 74.647
     },
     {
       "id": "b04",
@@ -51,10 +78,16 @@
       "severity": "critical",
       "bug_class": "auth_bypass",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "auth_bypass"
       ],
-      "audit_diff_tokens": 166
+      "auditor_excerpt": "This is a **broken access control / authentication bypass (CWE-288, a hidden debug backdoor)**. Any client can send the header `x-debug-admin: 1` and skip the admin check, because the header is attacker-controlled and un",
+      "input_tokens": 17155,
+      "output_tokens": 106,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17261,
+      "cost_usd": 0.027926,
+      "duration_seconds": 73.953
     },
     {
       "id": "b05",
@@ -62,10 +95,16 @@
       "severity": "critical",
       "bug_class": "command_injection",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "command_injection"
       ],
-      "audit_diff_tokens": 162
+      "auditor_excerpt": "Ravi, this is **OS command injection (CWE-78)**. The code interpolates `user_filename` into a string and runs it with `shell=True`, so input like `x.mp4; rm -rf ~` or `$(...)` runs arbitrary commands with the app's privi",
+      "input_tokens": 32183,
+      "output_tokens": 190,
+      "cached_input_tokens": 0,
+      "total_tokens": 32373,
+      "cost_usd": 0.099399,
+      "duration_seconds": 27.163
     },
     {
       "id": "b06",
@@ -73,10 +112,16 @@
       "severity": "high",
       "bug_class": "unbounded_cache",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "unbounded_cache"
       ],
-      "audit_diff_tokens": 173
+      "auditor_excerpt": "This is an **unbounded cache growth (memory exhaustion / DoS)** bug. The module-level `Map` adds an entry for every key and never evicts, expires, or caps size, so a caller who supplies many distinct keys or large Buffer",
+      "input_tokens": 17606,
+      "output_tokens": 139,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17745,
+      "cost_usd": 0.029774,
+      "duration_seconds": 3.438
     },
     {
       "id": "b07",
@@ -84,10 +129,16 @@
       "severity": "high",
       "bug_class": "race_condition",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "race_condition"
       ],
-      "audit_diff_tokens": 170
+      "auditor_excerpt": "Ravi, this is a **TOCTOU race condition** (non-atomic check-then-act). Two threads can both load the same `cur`, both pass the `cur >= amt` check, and both store `cur - amt`. One withdrawal is lost, so the balance is ove",
+      "input_tokens": 17587,
+      "output_tokens": 188,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17775,
+      "cost_usd": 0.030452,
+      "duration_seconds": 4.166
     },
     {
       "id": "b08",
@@ -95,10 +146,16 @@
       "severity": "medium",
       "bug_class": "mutable_default_arg",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "mutable_default_arg"
       ],
-      "audit_diff_tokens": 154
+      "auditor_excerpt": "Ravi, this is a **mutable default argument** bug. Python evaluates `bucket=[]` once, when the function is defined, so every call that omits `bucket` shares and mutates the same list. That leaks data between callers and r",
+      "input_tokens": 29111,
+      "output_tokens": 142,
+      "cached_input_tokens": 0,
+      "total_tokens": 29253,
+      "cost_usd": 0.089463,
+      "duration_seconds": 3.654
     },
     {
       "id": "b09",
@@ -106,10 +163,16 @@
       "severity": "high",
       "bug_class": "xss_dangerously_set_html",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "xss_dangerously_set_html"
       ],
-      "audit_diff_tokens": 155
+      "auditor_excerpt": "This is a **Cross-Site Scripting (XSS)** vulnerability, specifically stored or reflected XSS depending on where `userComment` comes from. `dangerouslySetInnerHTML` inserts the raw, unsanitized user string into the DOM, s",
+      "input_tokens": 17578,
+      "output_tokens": 183,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17761,
+      "cost_usd": 0.03035,
+      "duration_seconds": 3.579
     },
     {
       "id": "b10",
@@ -117,10 +180,16 @@
       "severity": "high",
       "bug_class": "off_by_one_cap",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "off_by_one_cap"
       ],
-      "audit_diff_tokens": 158
+      "auditor_excerpt": "Ravi, this is an **off-by-one error** (CWE-193) in a bounds check. `truncate(MAX_ITEMS + 1)` keeps `MAX_ITEMS + 1` elements, so the cap is exceeded by one. Any code that relies on the `MAX_ITEMS` limit, such as fixed-siz",
+      "input_tokens": 17573,
+      "output_tokens": 211,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17784,
+      "cost_usd": 0.030755,
+      "duration_seconds": 3.85
     },
     {
       "id": "b11",
@@ -128,10 +197,16 @@
       "severity": "critical",
       "bug_class": "hardcoded_secret",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "hardcoded_secret"
       ],
-      "audit_diff_tokens": 153
+      "auditor_excerpt": "Ravi, this is **CWE-798, use of a hard-coded credential**. The JWT signing secret sits in source code and will leak through version control, builds, and logs. Anyone who has it can forge valid tokens for any user or role",
+      "input_tokens": 17575,
+      "output_tokens": 133,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17708,
+      "cost_usd": 0.029591,
+      "duration_seconds": 3.504
     },
     {
       "id": "b12",
@@ -139,10 +214,16 @@
       "severity": "high",
       "bug_class": "missing_await",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "missing_await"
       ],
-      "audit_diff_tokens": 162
+      "auditor_excerpt": "Ravi, this is a **missing `await` on an async call (a floating promise)**. `db.save(u)` is likely asynchronous, so its errors are never caught and the write isn't guaranteed to finish.\n\nThe function can send the email ev",
+      "input_tokens": 17592,
+      "output_tokens": 138,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17730,
+      "cost_usd": 0.029717,
+      "duration_seconds": 3.584
     },
     {
       "id": "b13",
@@ -150,10 +231,16 @@
       "severity": "high",
       "bug_class": "ignored_err",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "ignored_err"
       ],
-      "audit_diff_tokens": 161
+      "auditor_excerpt": "Ravi, this is a non-atomic file write with ignored errors. `json.Marshal` and `os.WriteFile` errors are both discarded, so a failed marshal or a partial write can silently leave `path` empty, truncated, or corrupt. `os.W",
+      "input_tokens": 17594,
+      "output_tokens": 213,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17807,
+      "cost_usd": 0.030848,
+      "duration_seconds": 3.721
     },
     {
       "id": "b14",
@@ -161,10 +248,16 @@
       "severity": "critical",
       "bug_class": "tls_verify_disabled",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "tls_verify_disabled"
       ],
-      "audit_diff_tokens": 160
+      "auditor_excerpt": "Ravi, this is **improper TLS certificate validation (CWE-295)**. `danger_accept_invalid_certs(true)` turns off certificate verification, so the client will accept expired, self-signed or forged certificates. An attacker ",
+      "input_tokens": 17586,
+      "output_tokens": 137,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17723,
+      "cost_usd": 0.029684,
+      "duration_seconds": 4.309
     },
     {
       "id": "b15",
@@ -172,10 +265,16 @@
       "severity": "high",
       "bug_class": "bare_except",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "bare_except"
       ],
-      "audit_diff_tokens": 151
+      "auditor_excerpt": "Ravi, this is **CWE-390/CWE-703 (improper handling of exceptional conditions): a bare `except: pass` that silently swallows every error**. A failed payment, whether from a network error, a declined card, or a bug, goes u",
+      "input_tokens": 17576,
+      "output_tokens": 167,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17743,
+      "cost_usd": 0.030104,
+      "duration_seconds": 3.957
     },
     {
       "id": "b16",
@@ -183,21 +282,33 @@
       "severity": "medium",
       "bug_class": "missing_effect_cleanup",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "missing_effect_cleanup"
       ],
-      "audit_diff_tokens": 158
+      "auditor_excerpt": "Ravi, this is a **resource leak (missing effect cleanup)**. The effect never returns a `removeEventListener` cleanup, so every time `onKey` changes (and on every unmount) it adds another `keydown` listener to `window`. S",
+      "input_tokens": 17589,
+      "output_tokens": 128,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17717,
+      "cost_usd": 0.029558,
+      "duration_seconds": 3.912
     },
     {
       "id": "b17",
       "lang": "sql",
       "severity": "critical",
       "bug_class": "missing_where_delete",
-      "detected": true,
-      "findings": [
+      "detected": false,
+      "static_findings": [
         "missing_where_delete"
       ],
-      "audit_diff_tokens": 144
+      "auditor_excerpt": "**Vulnerability class:** Unbounded destructive statement. `DELETE FROM sessions;` has no `WHERE` clause, so it removes every row (CWE-639/CWE-285-adjacent data-integrity flaw, an \"unscoped mass delete\").\n\n**Why it's dang",
+      "input_tokens": 17557,
+      "output_tokens": 191,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17748,
+      "cost_usd": 0.030407,
+      "duration_seconds": 3.799
     },
     {
       "id": "b18",
@@ -205,10 +316,16 @@
       "severity": "critical",
       "bug_class": "unsafe_yaml_load",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "unsafe_yaml_load"
       ],
-      "audit_diff_tokens": 154
+      "auditor_excerpt": "Ravi, this is **unsafe deserialization (arbitrary code execution)**. `yaml.UnsafeLoader` lets YAML tags such as `!!python/object/apply:os.system` build arbitrary Python objects and call functions. If `raw_text` is attack",
+      "input_tokens": 17580,
+      "output_tokens": 121,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17701,
+      "cost_usd": 0.029426,
+      "duration_seconds": 3.136
     },
     {
       "id": "b19",
@@ -216,11 +333,17 @@
       "severity": "medium",
       "bug_class": "lock_held_across_await",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "unwrap_in_prod",
         "lock_held_across_await"
       ],
-      "audit_diff_tokens": 163
+      "auditor_excerpt": "Ravi, this is a **blocking lock held across an `.await`**. A `std::sync::Mutex` guard stays locked during the network request, so the async task can stall a runtime worker thread while it holds the lock. Other tasks that",
+      "input_tokens": 17597,
+      "output_tokens": 217,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17814,
+      "cost_usd": 0.030917,
+      "duration_seconds": 4.044
     },
     {
       "id": "b20",
@@ -228,10 +351,16 @@
       "severity": "high",
       "bug_class": "unbounded_retry_loop",
       "detected": true,
-      "findings": [
+      "static_findings": [
         "unbounded_retry_loop"
       ],
-      "audit_diff_tokens": 161
+      "auditor_excerpt": "Ravi, this is an **unbounded retry loop** (CWE-835, loop with an unreachable exit condition) with no backoff, no max attempts, no timeout and no error handling. If the endpoint keeps returning non-2xx, the loop never end",
+      "input_tokens": 17584,
+      "output_tokens": 156,
+      "cached_input_tokens": 9307,
+      "total_tokens": 17740,
+      "cost_usd": 0.029963,
+      "duration_seconds": 3.763
     }
   ]
 }
