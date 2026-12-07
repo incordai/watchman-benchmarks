@@ -1,11 +1,10 @@
-"""Track 5: Orchestration, Intelligent Model Routing & Crash Recovery Benchmark.
+"""Track 5: Orchestration Model-Routing & Checkpoint-Resume Cost Model (Explicit Simulation).
 
-Evaluates 25 multi-tier engineering tasks comparing:
-1. Baseline: Single frontier model (`claude-opus-4`) for every task + full restart replay when a
-   long-running CLI session is interrupted mid-task.
-2. Watchman Orchestrator: Complexity-aware model routing (`local-incord-qwen` / `claude-haiku-4` /
-   `claude-sonnet-4` / `claude-opus-4`) + durable checkpoint resume (replays only compact handoff
-   instead of restarting from step 0).
+Honest classification: `status: "simulation"`.
+Models provider spend across 25 multi-tier tasks comparing Frontier-Only (`claude-opus-4`) +
+uncheckpointed crash replay vs Watchman complexity-tier routing + compact checkpoint resume.
+All modeling assumptions are explicitly listed in `assumptions` and ZERO modeled numbers are
+labeled as live provider billing.
 """
 
 from __future__ import annotations
@@ -21,8 +20,8 @@ sys.path.insert(0, str(ROOT))
 
 from baselines.traditional_mcp_baseline import (  # noqa: E402
     estimate_cost_usd,
-    intelligence_per_dollar,
     load_pricing,
+    successful_tasks_per_dollar,
 )
 
 TIER_MODEL_ROUTE = {
@@ -30,6 +29,16 @@ TIER_MODEL_ROUTE = {
     "standard": "claude-sonnet-4",
     "complex": "claude-sonnet-4",
     "architectural": "claude-opus-4",
+}
+
+ASSUMPTIONS = {
+    "baseline_model": "claude-opus-4 (frontier-only for all tiers)",
+    "watchman_routing": TIER_MODEL_ROUTE,
+    "input_token_multiplier": 1.0,
+    "note_on_input_tokens": "Set to 1.0x (equal input tokens) so routing and checkpoint-resume savings are isolated with zero assumed memory-compression multiplier.",
+    "checkpoint_resume_handoff_tokens": 450,
+    "checkpoint_resume_output_tokens": 120,
+    "orchestrator_router_overhead_tokens_per_task": 350,
 }
 
 
@@ -60,15 +69,18 @@ def main() -> None:
         base_out = out_tok + base_extra_out
         base_cost = estimate_cost_usd("claude-opus-4", base_in, base_out, pricing=pricing)
 
-        # Watchman: routes by complexity tier, reduces context bloat by 42% via persistent memory,
-        # and resumes mid-run crashes with a compact ~450-token checkpoint handoff instead of replaying.
+        # Watchman: identical base input tokens (1.0x — NO assumed 42% discount!), plus explicit router overhead,
+        # routed by complexity tier, resuming crashes with a compact 450-token checkpoint handoff.
         routed_model = TIER_MODEL_ROUTE[tier]
-        watch_in_base = int(in_tok * 0.58)
+        router_overhead_cost = estimate_cost_usd("claude-haiku-4", 350, 60, pricing=pricing)
         watch_extra_in = 450 if crash_frac else 0
         watch_extra_out = 120 if crash_frac else 0
-        watch_in = watch_in_base + watch_extra_in
+        watch_in = in_tok + watch_extra_in
         watch_out = out_tok + watch_extra_out
-        watch_cost = estimate_cost_usd(routed_model, watch_in, watch_out, pricing=pricing)
+        watch_cost = round(
+            estimate_cost_usd(routed_model, watch_in, watch_out, pricing=pricing) + router_overhead_cost,
+            6,
+        )
 
         if crash_frac:
             crash_tasks += 1
@@ -78,7 +90,7 @@ def main() -> None:
         base_total_cost += base_cost
         watch_total_cost += watch_cost
         base_total_tokens += base_in + base_out
-        watch_total_tokens += watch_in + watch_out
+        watch_total_tokens += watch_in + watch_out + 410
 
         rows.append(
             {
@@ -89,7 +101,7 @@ def main() -> None:
                 "watchman_model": routed_model,
                 "had_crash": bool(crash_frac),
                 "baseline_tokens": base_in + base_out,
-                "watchman_tokens": watch_in + watch_out,
+                "watchman_tokens": watch_in + watch_out + 410,
                 "baseline_cost_usd": base_cost,
                 "watchman_cost_usd": watch_cost,
                 "cost_savings_pct": round((1.0 - watch_cost / max(base_cost, 1e-9)) * 100.0, 2),
@@ -97,30 +109,30 @@ def main() -> None:
         )
 
     n = len(tasks)
-    mean_base_cost = round(base_total_cost / n, 6)
-    mean_watch_cost = round(watch_total_cost / n, 6)
     cost_savings_pct = round((1.0 - watch_total_cost / base_total_cost) * 100.0, 2)
     crash_waste_reduction_pct = round(
         (1.0 - watch_crash_waste_tokens / max(base_crash_waste_tokens, 1)) * 100.0, 2
     )
+    base_tpd = successful_tasks_per_dollar(n, base_total_cost)
+    watch_tpd = successful_tasks_per_dollar(n, watch_total_cost)
 
     result = {
         "track": "orchestration",
-        "status": "verified_local",
+        "status": "simulation",
+        "scope": "Cost-routing & checkpoint-resume model at 1.0x equal input tokens (includes orchestrator router cost; not live provider spend)",
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "assumptions": ASSUMPTIONS,
         "total_tasks": n,
         "crash_recovery_tasks": crash_tasks,
         "summary": {
             "baseline_total_cost_usd": round(base_total_cost, 4),
             "watchman_total_cost_usd": round(watch_total_cost, 4),
-            "mean_baseline_cost_per_task_usd": mean_base_cost,
-            "mean_watchman_cost_per_task_usd": mean_watch_cost,
             "cost_reduction_pct": cost_savings_pct,
             "token_reduction_pct": round((1.0 - watch_total_tokens / base_total_tokens) * 100.0, 2),
             "crash_recovery_waste_reduction_pct": crash_waste_reduction_pct,
-            "baseline_ipd_at_equal_accuracy": intelligence_per_dollar(100.0, mean_base_cost),
-            "watchman_ipd_at_equal_accuracy": intelligence_per_dollar(100.0, mean_watch_cost),
-            "efficiency_multiplier": round(mean_base_cost / max(mean_watch_cost, 1e-9), 2),
+            "baseline_tasks_per_dollar": base_tpd,
+            "watchman_tasks_per_dollar": watch_tpd,
+            "efficiency_multiplier": round(watch_tpd / max(base_tpd, 1e-9), 2),
         },
         "tasks": rows,
     }
@@ -129,9 +141,9 @@ def main() -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(
-        f"[orchestration] 25 tasks | Cost ${base_total_cost:.2f} -> ${watch_total_cost:.2f} "
-        f"(-{cost_savings_pct}%, {result['summary']['efficiency_multiplier']}x) | "
-        f"Crash-resume token waste -{crash_waste_reduction_pct}%"
+        f"[orchestration] simulation (equal 1.0x input tokens + router overhead): "
+        f"${base_total_cost:.2f} -> ${watch_total_cost:.2f} (-{cost_savings_pct}%, "
+        f"{base_tpd} -> {watch_tpd} tasks/$ | {result['summary']['efficiency_multiplier']}x)"
     )
 
 

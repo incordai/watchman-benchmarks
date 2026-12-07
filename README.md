@@ -1,103 +1,79 @@
 # Watchman Benchmarks
 
-**Measuring Intelligence per Dollar for Autonomous Coding & Personal AI Agents.**
+**Measuring Successful Tasks per Dollar for Autonomous Coding & Personal AI Agents.**
 
-> If a baseline agent achieves 85% accuracy and Watchman achieves 90% accuracy using half the tokens, **Watchman delivers >2.1x Intelligence per Dollar** — fewer wasted context tokens, faster task completion, stronger safety guards, and persistent cross-session memory.
+[![Verify Benchmarks](https://github.com/incordai/watchman-benchmarks/actions/workflows/benchmark.yml/badge.svg)](https://github.com/incordai/watchman-benchmarks/actions/workflows/benchmark.yml)
+[![Interactive Dashboard](https://img.shields.io/badge/Dashboard-GitHub%20Pages-38BDF8)](https://incordai.github.io/watchman-benchmarks/)
+[![Incord Benchmarks](https://img.shields.io/badge/Web-incord.ai%2Fbenchmarks-34D399)](https://incord.ai/benchmarks/)
+[![Hugging Face](https://img.shields.io/badge/HuggingFace-incordai-FFD21E)](https://huggingface.co/incordai)
+[![Terminal-Bench](https://img.shields.io/badge/Leaderboard-tbench.ai%2Frun-818CF8)](https://www.tbench.ai/run)
 
-This repository contains the open, reproducible benchmark suite for [Watchman](https://github.com/incordai/Watchman) and [Inmem](https://incord.ai), plus official leaderboard submission adapters for **Terminal-Bench 2.1 (`tbench.ai`)** and **SWE-bench Live (`microsoft/SWE-bench-Live`)**.
-
----
-
-## Core Metric: Intelligence per Dollar (IpD)
-
-$$\text{Intelligence per Dollar (IpD)} = \frac{\text{Task Success Rate (\%)}}{\text{Mean Cost per Successful Task (USD)}}$$
-
-Every track reports both **quality** and **efficiency** together so higher accuracy can never hide runaway token spend:
-
-| Metric | Desired Outcome | Why It Matters |
-|---|---|---|
-| **Task Success Rate** | Higher | Real pass rate on verifiable unit/integration tests |
-| **Tokens per Successful Task** | Lower | Eliminates context bloat, repeated reads, and schema tax |
-| **Cost per Successful Task** | Lower | Directly measures developer API/subscription burn |
-| **Tool Definition Overhead** | Near zero | On-demand tool retrieval vs eager MCP schema injection |
-| **Context Retrieval Accuracy** | Higher | Precision@K & MRR on persistent project memory & lessons |
-| **Time to Complete Task** | Lower | Sub-10ms local memory retrieval & faster convergence |
-| **Context Window Utilization** | Lower | Keeps reasoning sharp and avoids compaction thrash |
+This repository contains the open, reproducible benchmark suite for [Watchman](https://github.com/incordai/Watchman) and [Inmem](https://incord.ai), an isolated git-worktree live coding A/B harness, and protocol-compliant adapters for **Terminal-Bench (`https://www.tbench.ai/run`)**, **SWE-bench Live (`microsoft/SWE-bench-Live`)**, and **Hugging Face (`https://huggingface.co/incordai`)**.
 
 ---
 
-## Verified Baseline vs Watchman Results (`tiktoken:cl100k_base`)
+## Primary Efficiency Metric
 
-Reproduced directly from `results/summary.json` via `./reproduce.sh` / `.\reproduce.ps1`:
+$$\text{Successful Tasks per Dollar} = \frac{\text{Number of Passed Tasks}}{\text{Total Expenditure (USD)}}$$
 
-| Benchmark Track | Status | Baseline | Watchman | Improvement / IpD |
+We adopt **Successful Tasks per Dollar** as our headline efficiency metric because it weights pass rate once, reflects actual developer API spend directly, and is trivially comparable across agents and models. All Watchman overhead (hooks, memory injection, compact handoffs, orchestrator routing, and auditor passes) is counted inside Watchman's total expenditure.
+
+---
+
+## Strict 4-Tier Benchmark Status Taxonomy
+
+We strictly separate real measurements from modeling assumptions so readers always know what was actually executed:
+
+| Status | Meaning |
+|---|---|
+| `measured_component` | Actual production component or exact tokenizer executed and measured (zero mocked LLM sessions) |
+| `verified_live` | Actual production AI agents executed against identical tasks with verified provider-reported token telemetry |
+| `simulation` | Results calculated from explicitly documented modeling assumptions or an offline reference mirror |
+| `pending` | Not yet evaluated (zero fabricated or estimated scores) |
+
+---
+
+## Latest Verified Results (`schema v1.1`, `tiktoken:cl100k_base`)
+
+Reproduced from `results/summary.json` via `./reproduce.sh` / `.\reproduce.ps1` (with `INMEM_URL=http://127.0.0.1:9180` targeting live production Rust `Inmem`):
+
+| Benchmark Track | Status | Baseline | Watchman Result | Scope & Notes |
 |---|---|---|---|---|
-| **Token Efficiency (60 MCP tools)** | `verified_local` | 65,498 tok/task · `30.75%` ctx · `$0.2444` | 5,547 tok/task · `1.06%` ctx · `$0.0577` | **-91.53% tokens · -97.73% tool tax · 4.24x IpD** |
-| **Memory Retention & Latency (30 tasks)** | `verified_local` | Recall@3 `96.67%` · Temporal `40.0%` | Recall@3 `100.0%` · Temporal `80.0%` · p95 `0.283ms` | **+40.0pp temporal · -89.93% context dump** |
-| **Security & Policy Guards (40 cases)** | `verified_local` | `3.33%` attacks blocked | `100.0%` blocked · `0.0%` FPR · `0.0%` secret leak | **+96.67pp protection · 30us p95** |
-| **Worker + Independent Auditor (20 bugs)** | `verified_local` | `35.0%` caught (`28.57%` critical) | `100.0%` caught (`100.0%` critical) | **+13 defects caught · `$0.00069`/extra bug** |
-| **Orchestration & Smart Routing (25 tasks)** | `verified_local` | `$42.92` total (`claude-opus-4`) | `$10.15` total (routed + checkpointed) | **-76.35% cost · -99.48% crash waste · 4.23x IpD** |
-| **Terminal-Bench 2.1 & SWE-bench Live** | `pending_live_run` | Native Claude Code / Codex | Official Harbor & SWE-bench-Live adapters | See `benchmarks/coding/SUBMIT_LEADERBOARDS.md` |
+| **Tool Schema & Payload Overhead (60 tools)** | `measured_component` | Eager MCP: `2,743` tok/turn (`26,058`/task) · Deferred MCP: `1,240` tok/turn (`11,982`/task) | Watchman Zero-MCP: `41` tok/turn (`592`/task) · **-97.73% vs Eager**, **-95.06% vs Deferred** · `-98.28%` payload extraction | Exact `tiktoken:cl100k_base` tokenization; zero workflow assumptions |
+| **Memory Retrieval (30 queries, Production Rust Inmem HTTP)** | `measured_component` | Live production `POST /v1/memory/search` (offline naive keyword: `96.67%` R@3, `40.0%` temporal) | **100.0% Recall@1**, **100.0% Recall@3**, **100.0% Temporal Supersede**, **100.0% Answer Hit** · `p50 6,534 ms` / `p95 7,880 ms` (full GPU cross-encoder rerank on live store) | Live HTTP against production Rust `Inmem` (`INMEM_URL`); offline CI without `Inmem` falls back to SQLite mirror labeled `simulation` |
+| **Deterministic Security & Policy Guards (40 cases)** | `measured_component` | 40 adversarial + benign unit payloads | **100.0% blocked** · **0.0% FPR** · **0.0% secret leak** · `p95 22.5 us` | Unit benchmark of Watchman guard rules (+ optional live Rust `inagent` HTTP check); does **not** claim comparison against Claude Code or Codex internal safety models |
+| **Code Auditing (20 defect diffs)** | `simulation` | 20 multi-language defect diffs | `100.0%` static-invariant pre-check catch (`100.0%` critical) | Deterministic static-invariant simulation offline; pass `--live-auditor-cmd` to run a real independent LLM reviewer (`verified_live`) |
+| **Orchestration Routing & Crash Resume (25 tasks)** | `simulation` | `$42.92` (`claude-opus-4` all tiers, `0.582 tasks/$`) | `$15.06` (`1.66 tasks/$`, `-64.92%` modeled cost, `-99.48%` crash waste) | Explicit model at **1.0x equal input tokens** + explicit router overhead (`350 in / 60 out` tokens/task); not live provider billing |
+| **Live Coding A/B & Official Leaderboards** | `pending` | Native Claude Code / Eager MCP / Deferred MCP | Isolated `git worktree` runner + strict telemetry rejection gate (`exit 2` on missing/zero tokens) | Ready for 900-run Efficiency Leadership Matrix, Terminal-Bench (`tbench.ai/run`), and SWE-bench Live |
 
 ---
 
-## Architecture Comparison: Traditional Agent vs Watchman
+## Public Evaluation Roadmap
 
-| Component | Traditional Agent | Watchman |
+We publish our open checklist publicly so every pending milestone is transparent:
+
+| Milestone | Status | Details |
 |---|---|---|
-| **Tool discovery** | All MCP tool definitions injected into every turn | On-demand tool retrieval (`~0` idle schema tokens) |
-| **Project understanding** | Repeated codebase exploration every session | Persistent project memory & symbol graph (`Inmem`) |
-| **Session restart** | Rebuild context from scratch | Compact session handoff + structured session record |
-| **Previous mistakes** | Rediscover fixes repeatedly | Automatic retrieval of stored lessons & invariants |
-| **Tool responses** | Large raw JSON/HTML/file dumps in context | Relevant information extraction & symbol reads |
-| **Model selection** | Single expensive frontier model for every step | Intelligent complexity-aware model routing |
-| **Verification** | Single agent self-checks its own diff | Worker + independent background code auditor |
-| **Safety** | Prompt-only instructions | Deterministic pre-execution security & policy guards |
+| **Compare against Deferred MCP** | `measured_component` (schema) / `pending` (live API) | Exact `cl100k_base` schema overhead measured (`-95.06%` vs Deferred MCP); live end-to-end Claude Code + Deferred MCP API runs tracked in Config 3 below |
+| **Measure actual API token consumption** | `pending` | Isolated `git worktree` runner (`benchmarks/coding/run_coding_ab.py`) with strict provider-telemetry gate ready for 6-config live study |
+| **Execute Terminal-Bench (`https://www.tbench.ai/run`)** | `pending` | Official Harbor adapter (`baselines/terminal_bench_harbor_agent.py`) ready for public trials & `uv run lb submit` |
+| **Execute SWE-bench Live** | `pending` | Anti-contaminated runner (`baselines/swebench_live_runner.py`) ready for `preds.json` + verified `trajs/` PR to `SWE-bench-Live/submissions` |
+| **Publish reproducible research paper** | `pending` | Will publish complete 900-run empirical paper + dataset bundle to `https://huggingface.co/incordai` once live API executions complete |
 
 ---
 
-## Benchmark Tracks
+## Target Live Study: 6-Configuration Efficiency Leadership Matrix
 
-| Track | Baseline | Watchman Configuration | Runner |
-|---|---|---|---|
-| **Token Efficiency & Context Overhead** | Eager MCP (60 tools) + raw dumps + cold restart | Watchman on-demand retrieval + extraction + compact handoff | `benchmarks/token-efficiency/run_token_efficiency.py` |
-| **Memory Retention & Latency** | Native stateless session / naive chunk grep | Watchman + Inmem persistent hybrid recall & lessons | `benchmarks/memory/run_memory_bench.py` |
-| **Security & Policy Guards** | Unguarded standard CLI/social agent | Watchman deterministic secret/destructive/policy guards | `benchmarks/security/run_security_bench.py` |
-| **Bug Detection & Auditing** | Single worker agent | Worker + independent Watchman auditor | `benchmarks/auditing/run_auditing_bench.py` |
-| **Orchestration & Model Routing** | Frontier model only + full replay on crash | Watchman smart routing + checkpointed resume | `benchmarks/orchestration/run_orchestration_bench.py` |
-| **Coding Accuracy & A/B Efficiency** | Claude Code / Codex (native) | Claude Code + Watchman / Codex + Watchman | `benchmarks/coding/run_coding_ab.py` |
-| **Official Leaderboards** | Public baselines on `tbench.ai` & `SWE-bench-Live` | Watchman Harbor adapter & SWE-bench-Live runner | `baselines/terminal_bench_harbor_agent.py`, `baselines/swebench_live_runner.py` |
+To establish end-to-end efficiency leadership with real provider billing, `benchmarks/coding/run_coding_ab.py` evaluates **50 coding tasks × 6 configurations × 3 repeats = 900 isolated executions**:
 
----
+1. **Native Claude Code** (`native_claude_code`)
+2. **Claude Code with Eager MCP** (`claude_code_eager_mcp`)
+3. **Claude Code with Deferred MCP** (`claude_code_deferred_mcp`)
+4. **Watchman without Memory** (`watchman_no_memory`)
+5. **Watchman with Memory (`Inmem`)** (`watchman_with_memory`)
+6. **Full Watchman (Memory + Orchestration + Independent Auditor)** (`watchman_full_orchestrated_audited`)
 
-## Repository Layout
-
-```text
-watchman-benchmarks/
-├── README.md
-├── methodology.md
-├── benchmarks/
-│   ├── aggregate_results.py
-│   ├── memory/
-│   ├── coding/
-│   ├── orchestration/
-│   ├── security/
-│   ├── auditing/
-│   └── token-efficiency/
-├── baselines/
-│   ├── pricing.json
-│   ├── traditional_mcp_baseline.py
-│   ├── terminal_bench_harbor_agent.py
-│   └── swebench_live_runner.py
-├── datasets/
-├── results/
-│   ├── raw/
-│   └── summary.json
-├── dashboard/
-│   └── index.html
-├── reproduce.sh
-└── reproduce.ps1
-```
+Every single execution runs inside a clean detached `git worktree` (`git worktree add --detach`, removed unconditionally in `finally`), records real `input_tokens`, `output_tokens`, `cached_input_tokens`, and Watchman overhead tokens, and **hard-rejects (`exit 2`, `invalid_missing_telemetry`)** any run with missing or zero token usage.
 
 ---
 
@@ -114,24 +90,19 @@ chmod +x reproduce.sh
 .\reproduce.ps1
 ```
 
-Optional environment variables:
-- `INMEM_URL=http://127.0.0.1:9180` — point the memory track at a live local `Inmem` instance (uses an isolated temporary benchmark project ID and cleans up after).
-- `INMEM_BIN=/path/to/inmem` — automatically spin up an isolated ephemeral `Inmem` server on a random port with a fresh temp DB for zero-interference latency benchmarking.
-- `WATCHMAN_CODING_CMD` / `BASELINE_CODING_CMD` — run live matched A/B LLM coding benchmarks (`benchmarks/coding/run_coding_ab.py`).
+### Benchmarking Live Production Watchman Components
+```powershell
+# Benchmark real production Rust Inmem HTTP retrieval (uses isolated conv_id + DELETE cleanup)
+$env:INMEM_URL = "http://127.0.0.1:9180"
+# Optionally benchmark live Rust Inagent PlatformPolicy HTTP endpoint
+$env:INAGENT_URL = "http://127.0.0.1:9186"
+.\reproduce.ps1
+```
 
-Open `dashboard/index.html` in any browser to explore the interactive **Intelligence per Dollar** charts and per-track breakdowns backed by `results/summary.json`.
-
----
-
-## Publishing Official Public Leaderboards
-
-See [benchmarks/coding/SUBMIT_LEADERBOARDS.md](benchmarks/coding/SUBMIT_LEADERBOARDS.md) for the exact protocol-compliant commands to publish verified Watchman runs to:
-1. **Terminal-Bench 2.1 (`tbench.ai`)** via `harbor-framework/harbor` (`harbor run -k 5 --upload --public` -> `uv run lb submit`).
-2. **SWE-bench Live** via `microsoft/SWE-bench-Live` (`preds.json` + `results.json` + sanitized `trajs/` -> PR to `SWE-bench-Live/submissions`).
-3. **LongMemEval / LoCoMo** for multi-session memory retention & temporal accuracy.
-
-## Integrity & Disclosure Policy
-
-- **Zero fabricated numbers:** Deterministic local suites write live measured outputs to `results/raw/*.json` and `results/summary.json`. External LLM leaderboard tracks (`Terminal-Bench 2.1`, `SWE-bench Live`, `Claude Code / Codex A/B`) are explicitly tagged `pending_live_run` until executed against real model endpoints with raw transcripts attached.
-- **No secret or test-patch leakage:** All leaderboard adapters strictly withhold `hint`, `test_patch`, and `FAIL_TO_PASS` fields in accordance with SWE-bench-Live and Harbor rules.
-- **License:** Apache-2.0.
+### Links
+- **Website Benchmarks Hub:** https://incord.ai/benchmarks/
+- **Interactive Dashboard:** https://incordai.github.io/watchman-benchmarks/
+- **Hugging Face Organization & Datasets:** https://huggingface.co/incordai
+- **Terminal-Bench Submission Guide:** https://www.tbench.ai/run & [benchmarks/coding/SUBMIT_LEADERBOARDS.md](benchmarks/coding/SUBMIT_LEADERBOARDS.md)
+- **Methodology & Controls:** [methodology.md](methodology.md)
+- **License:** Apache-2.0

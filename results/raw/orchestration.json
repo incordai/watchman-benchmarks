@@ -1,20 +1,33 @@
 {
   "track": "orchestration",
-  "status": "verified_local",
-  "generated_at": "2026-12-07T14:18:37.751968+00:00",
+  "status": "simulation",
+  "scope": "Cost-routing & checkpoint-resume model at 1.0x equal input tokens (includes orchestrator router cost; not live provider spend)",
+  "generated_at": "2026-12-07T14:57:27.821998+00:00",
+  "assumptions": {
+    "baseline_model": "claude-opus-4 (frontier-only for all tiers)",
+    "watchman_routing": {
+      "trivial": "claude-haiku-4",
+      "standard": "claude-sonnet-4",
+      "complex": "claude-sonnet-4",
+      "architectural": "claude-opus-4"
+    },
+    "input_token_multiplier": 1.0,
+    "note_on_input_tokens": "Set to 1.0x (equal input tokens) so routing and checkpoint-resume savings are isolated with zero assumed memory-compression multiplier.",
+    "checkpoint_resume_handoff_tokens": 450,
+    "checkpoint_resume_output_tokens": 120,
+    "orchestrator_router_overhead_tokens_per_task": 350
+  },
   "total_tasks": 25,
   "crash_recovery_tasks": 6,
   "summary": {
     "baseline_total_cost_usd": 42.9244,
-    "watchman_total_cost_usd": 10.1525,
-    "mean_baseline_cost_per_task_usd": 1.716975,
-    "mean_watchman_cost_per_task_usd": 0.406101,
-    "cost_reduction_pct": 76.35,
-    "token_reduction_pct": 56.28,
+    "watchman_total_cost_usd": 15.0558,
+    "cost_reduction_pct": 64.92,
+    "token_reduction_pct": 27.05,
     "crash_recovery_waste_reduction_pct": 99.48,
-    "baseline_ipd_at_equal_accuracy": 58.24,
-    "watchman_ipd_at_equal_accuracy": 246.24,
-    "efficiency_multiplier": 4.23
+    "baseline_tasks_per_dollar": 0.582,
+    "watchman_tasks_per_dollar": 1.66,
+    "efficiency_multiplier": 2.85
   },
   "tasks": [
     {
@@ -25,10 +38,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 18900,
-      "watchman_tokens": 11340,
+      "watchman_tokens": 19310,
       "baseline_cost_usd": 0.3375,
-      "watchman_cost_usd": 0.011952,
-      "cost_savings_pct": 96.46
+      "watchman_cost_usd": 0.01852,
+      "cost_savings_pct": 94.51
     },
     {
       "id": "o02",
@@ -38,10 +51,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 12600,
-      "watchman_tokens": 7559,
+      "watchman_tokens": 13010,
       "baseline_cost_usd": 0.225,
-      "watchman_cost_usd": 0.007967,
-      "cost_savings_pct": 96.46
+      "watchman_cost_usd": 0.01252,
+      "cost_savings_pct": 94.44
     },
     {
       "id": "o03",
@@ -51,10 +64,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 15500,
-      "watchman_tokens": 9200,
+      "watchman_tokens": 15910,
       "baseline_cost_usd": 0.2625,
-      "watchman_cost_usd": 0.00896,
-      "cost_savings_pct": 96.59
+      "watchman_cost_usd": 0.01452,
+      "cost_savings_pct": 94.47
     },
     {
       "id": "o04",
@@ -64,10 +77,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 10400,
-      "watchman_tokens": 6200,
+      "watchman_tokens": 10810,
       "baseline_cost_usd": 0.18,
-      "watchman_cost_usd": 0.00624,
-      "cost_savings_pct": 96.53
+      "watchman_cost_usd": 0.01012,
+      "cost_savings_pct": 94.38
     },
     {
       "id": "o05",
@@ -77,10 +90,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 16700,
-      "watchman_tokens": 9980,
+      "watchman_tokens": 17110,
       "baseline_cost_usd": 0.2925,
-      "watchman_cost_usd": 0.010224,
-      "cost_savings_pct": 96.5
+      "watchman_cost_usd": 0.01612,
+      "cost_savings_pct": 94.49
     },
     {
       "id": "o06",
@@ -90,10 +103,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 14550,
-      "watchman_tokens": 8669,
+      "watchman_tokens": 14960,
       "baseline_cost_usd": 0.25125,
-      "watchman_cost_usd": 0.008695,
-      "cost_savings_pct": 96.54
+      "watchman_cost_usd": 0.01392,
+      "cost_savings_pct": 94.46
     },
     {
       "id": "o07",
@@ -103,10 +116,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 11350,
-      "watchman_tokens": 6730,
+      "watchman_tokens": 11760,
       "baseline_cost_usd": 0.19125,
-      "watchman_cost_usd": 0.006504,
-      "cost_savings_pct": 96.6
+      "watchman_cost_usd": 0.01072,
+      "cost_savings_pct": 94.39
     },
     {
       "id": "o08",
@@ -116,10 +129,10 @@
       "watchman_model": "claude-haiku-4",
       "had_crash": false,
       "baseline_tokens": 9800,
-      "watchman_tokens": 5810,
+      "watchman_tokens": 10210,
       "baseline_cost_usd": 0.165,
-      "watchman_cost_usd": 0.005608,
-      "cost_savings_pct": 96.6
+      "watchman_cost_usd": 0.00932,
+      "cost_savings_pct": 94.35
     },
     {
       "id": "o09",
@@ -129,10 +142,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 50800,
-      "watchman_tokens": 30639,
+      "watchman_tokens": 51210,
       "baseline_cost_usd": 0.93,
-      "watchman_cost_usd": 0.125517,
-      "cost_savings_pct": 86.5
+      "watchman_cost_usd": 0.18652,
+      "cost_savings_pct": 79.94
     },
     {
       "id": "o10",
@@ -142,10 +155,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 44400,
-      "watchman_tokens": 26760,
+      "watchman_tokens": 44810,
       "baseline_cost_usd": 0.81,
-      "watchman_cost_usd": 0.10908,
-      "cost_savings_pct": 86.53
+      "watchman_cost_usd": 0.16252,
+      "cost_savings_pct": 79.94
     },
     {
       "id": "o11",
@@ -155,10 +168,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 41100,
-      "watchman_tokens": 24720,
+      "watchman_tokens": 41510,
       "baseline_cost_usd": 0.7425,
-      "watchman_cost_usd": 0.09936,
-      "cost_savings_pct": 86.62
+      "watchman_cost_usd": 0.14902,
+      "cost_savings_pct": 79.93
     },
     {
       "id": "o12",
@@ -168,10 +181,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": true,
       "baseline_tokens": 92960,
-      "watchman_tokens": 35569,
+      "watchman_tokens": 59080,
       "baseline_cost_usd": 1.692,
-      "watchman_cost_usd": 0.145347,
-      "cost_savings_pct": 91.41
+      "watchman_cost_usd": 0.21517,
+      "cost_savings_pct": 87.28
     },
     {
       "id": "o13",
@@ -181,10 +194,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 46200,
-      "watchman_tokens": 27720,
+      "watchman_tokens": 46610,
       "baseline_cost_usd": 0.825,
-      "watchman_cost_usd": 0.10956,
-      "cost_savings_pct": 86.72
+      "watchman_cost_usd": 0.16552,
+      "cost_savings_pct": 79.94
     },
     {
       "id": "o14",
@@ -194,10 +207,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 54900,
-      "watchman_tokens": 33059,
+      "watchman_tokens": 55310,
       "baseline_cost_usd": 0.9975,
-      "watchman_cost_usd": 0.133977,
-      "cost_savings_pct": 86.57
+      "watchman_cost_usd": 0.20002,
+      "cost_savings_pct": 79.95
     },
     {
       "id": "o15",
@@ -207,10 +220,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 42900,
-      "watchman_tokens": 25680,
+      "watchman_tokens": 43310,
       "baseline_cost_usd": 0.7575,
-      "watchman_cost_usd": 0.09984,
-      "cost_savings_pct": 86.82
+      "watchman_cost_usd": 0.15202,
+      "cost_savings_pct": 79.93
     },
     {
       "id": "o16",
@@ -220,10 +233,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 49600,
-      "watchman_tokens": 29859,
+      "watchman_tokens": 50010,
       "baseline_cost_usd": 0.9,
-      "watchman_cost_usd": 0.120777,
-      "cost_savings_pct": 86.58
+      "watchman_cost_usd": 0.18052,
+      "cost_savings_pct": 79.94
     },
     {
       "id": "o17",
@@ -233,10 +246,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 37800,
-      "watchman_tokens": 22680,
+      "watchman_tokens": 38210,
       "baseline_cost_usd": 0.675,
-      "watchman_cost_usd": 0.08964,
-      "cost_savings_pct": 86.72
+      "watchman_cost_usd": 0.13552,
+      "cost_savings_pct": 79.92
     },
     {
       "id": "o18",
@@ -246,10 +259,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 51500,
-      "watchman_tokens": 30919,
+      "watchman_tokens": 51910,
       "baseline_cost_usd": 0.9225,
-      "watchman_cost_usd": 0.122757,
-      "cost_savings_pct": 86.69
+      "watchman_cost_usd": 0.18502,
+      "cost_savings_pct": 79.94
     },
     {
       "id": "o19",
@@ -259,10 +272,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": true,
       "baseline_tokens": 206380,
-      "watchman_tokens": 73670,
+      "watchman_tokens": 122380,
       "baseline_cost_usd": 3.7485,
-      "watchman_cost_usd": 0.29925,
-      "cost_savings_pct": 92.02
+      "watchman_cost_usd": 0.44467,
+      "cost_savings_pct": 88.14
     },
     {
       "id": "o20",
@@ -272,10 +285,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": true,
       "baseline_tokens": 213590,
-      "watchman_tokens": 83770,
+      "watchman_tokens": 138780,
       "baseline_cost_usd": 3.92925,
-      "watchman_cost_usd": 0.34635,
-      "cost_savings_pct": 91.19
+      "watchman_cost_usd": 0.51067,
+      "cost_savings_pct": 87.0
     },
     {
       "id": "o21",
@@ -285,10 +298,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 128900,
-      "watchman_tokens": 77660,
+      "watchman_tokens": 129310,
       "baseline_cost_usd": 2.3475,
-      "watchman_cost_usd": 0.31578,
-      "cost_savings_pct": 86.55
+      "watchman_cost_usd": 0.47002,
+      "cost_savings_pct": 79.98
     },
     {
       "id": "o22",
@@ -298,10 +311,10 @@
       "watchman_model": "claude-sonnet-4",
       "had_crash": false,
       "baseline_tokens": 113800,
-      "watchman_tokens": 68439,
+      "watchman_tokens": 114210,
       "baseline_cost_usd": 2.055,
-      "watchman_cost_usd": 0.274917,
-      "cost_savings_pct": 86.62
+      "watchman_cost_usd": 0.41152,
+      "cost_savings_pct": 79.97
     },
     {
       "id": "o23",
@@ -311,10 +324,10 @@
       "watchman_model": "claude-opus-4",
       "had_crash": true,
       "baseline_tokens": 360850,
-      "watchman_tokens": 124869,
+      "watchman_tokens": 207180,
       "baseline_cost_usd": 6.58875,
-      "watchman_cost_usd": 2.552235,
-      "cost_savings_pct": 61.26
+      "watchman_cost_usd": 3.78127,
+      "cost_savings_pct": 42.61
     },
     {
       "id": "o24",
@@ -324,10 +337,10 @@
       "watchman_model": "claude-opus-4",
       "had_crash": true,
       "baseline_tokens": 314325,
-      "watchman_tokens": 115470,
+      "watchman_tokens": 191480,
       "baseline_cost_usd": 5.754375,
-      "watchman_cost_usd": 2.36925,
-      "cost_savings_pct": 58.83
+      "watchman_cost_usd": 3.50377,
+      "cost_savings_pct": 39.11
     },
     {
       "id": "o25",
@@ -337,10 +350,10 @@
       "watchman_model": "claude-opus-4",
       "had_crash": true,
       "baseline_tokens": 400320,
-      "watchman_tokens": 134769,
+      "watchman_tokens": 223380,
       "baseline_cost_usd": 7.344,
-      "watchman_cost_usd": 2.772735,
-      "cost_savings_pct": 62.24
+      "watchman_cost_usd": 4.09627,
+      "cost_savings_pct": 44.22
     }
   ]
 }

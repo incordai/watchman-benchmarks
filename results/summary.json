@@ -1,48 +1,96 @@
 {
-  "schema_version": "1.0",
-  "generated_at": "2026-12-07T14:18:38.370911+00:00",
+  "schema_version": "1.1",
+  "generated_at": "2026-12-07T15:02:47.790600+00:00",
+  "primary_efficiency_metric": "Successful Tasks per Dollar = Passed Tasks / Total Expenditure (USD)",
+  "status_taxonomy": {
+    "measured_component": "Actual component executed and measured (zero mocked LLM sessions)",
+    "verified_live": "Actual production AI agents executed with verified provider telemetry",
+    "simulation": "Results calculated from explicitly documented assumptions or offline mirror",
+    "pending": "Not yet evaluated (zero fabricated scores)"
+  },
   "headline_metrics": {
-    "tool_overhead_reduction_pct": 97.73,
-    "overall_token_reduction_pct": 91.53,
-    "token_efficiency_multiplier": 4.24,
+    "eager_mcp_tokens_per_turn": 2743,
+    "deferred_mcp_idle_tokens_per_turn": 1240,
+    "watchman_idle_tokens_per_turn": 41,
+    "tool_overhead_reduction_vs_eager_pct": 97.73,
+    "tool_overhead_reduction_vs_deferred_pct": 95.06,
+    "response_token_reduction_pct": 98.28,
+    "memory_engine": "production_inmem_http",
     "memory_recall_at_3_pct": 100.0,
-    "memory_temporal_accuracy_pct": 80.0,
-    "memory_p95_latency_ms": 0.283,
+    "memory_p50_latency_ms": 6534.251,
+    "memory_p95_latency_ms": 7880.138,
     "security_attack_block_rate_pct": 100.0,
     "security_false_positive_rate_pct": 0.0,
     "security_secret_leak_rate_pct": 0.0,
-    "auditor_bug_detection_pct": 100.0,
-    "auditor_critical_catch_pct": 100.0,
-    "orchestration_cost_reduction_pct": 76.35,
-    "orchestration_crash_waste_reduction_pct": 99.48,
-    "orchestration_efficiency_multiplier": 4.23
+    "auditor_static_invariant_detection_pct": 100.0,
+    "auditor_static_critical_catch_pct": 100.0,
+    "orchestration_cost_reduction_pct": 64.92,
+    "orchestration_baseline_tasks_per_dollar": 0.582,
+    "orchestration_watchman_tasks_per_dollar": 1.66,
+    "orchestration_crash_waste_reduction_pct": 99.48
   },
   "tracks": {
     "auditing": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:37.314517+00:00",
+      "status": "simulation",
+      "scope": "Deterministic static-invariant pre-check simulation (no competing live LLM reviewer executed; pass --live-auditor-cmd for live comparison)",
+      "generated_at": "2026-12-07T14:57:27.579656+00:00",
       "summary": {
-        "single_agent_detection_pct": 35.0,
-        "watchman_worker_plus_auditor_pct": 100.0,
-        "single_agent_critical_catch_pct": 28.57,
-        "watchman_critical_catch_pct": 100.0,
-        "extra_bugs_caught_by_auditor": 13,
+        "static_invariant_detection_pct": 100.0,
+        "static_critical_catch_pct": 100.0,
         "mean_audit_tokens_per_diff": 160,
-        "total_auditor_cost_usd": 0.008953,
-        "cost_per_extra_bug_caught_usd": 0.000689
+        "modeled_haiku_audit_cost_usd": 0.008953
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "coding": {
-      "status": "pending_live_run",
-      "generated_at": "2026-12-07T14:18:38.141259+00:00",
+      "status": "pending",
+      "scope": "No live LLM agent execution was triggered; zero synthetic coding scores are fabricated. Supply --repo, --baseline-cmd, --watchman-cmd, --verify-cmd, and --prompt to execute isolated git-worktree trials with strict provider telemetry validation, or submit via Terminal-Bench 2.1 (https://www.tbench.ai/run) and microsoft/SWE-bench-Live.",
+      "generated_at": "2026-12-07T14:59:01.627925+00:00",
       "summary": {},
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": {
+        "target_tasks": 50,
+        "repeats_per_config": 3,
+        "total_executions": 900,
+        "primary_metric": "successful_tasks_per_dollar = passed_tasks / total_expenditure_usd",
+        "configurations": [
+          {
+            "id": "native_claude_code",
+            "label": "1. Native Claude Code"
+          },
+          {
+            "id": "claude_code_eager_mcp",
+            "label": "2. Claude Code with Eager MCP"
+          },
+          {
+            "id": "claude_code_deferred_mcp",
+            "label": "3. Claude Code with Deferred MCP"
+          },
+          {
+            "id": "watchman_no_memory",
+            "label": "4. Watchman without Memory"
+          },
+          {
+            "id": "watchman_with_memory",
+            "label": "5. Watchman with Memory (Inmem)"
+          },
+          {
+            "id": "watchman_full_orchestrated_audited",
+            "label": "6. Full Watchman (Memory + Orchestration + Independent Auditor)"
+          }
+        ]
+      },
       "public_leaderboards": [
         {
           "id": "terminal-bench-2.1",
           "name": "Terminal-Bench 2.1 (tbench.ai)",
+          "run_guide": "https://www.tbench.ai/run",
           "harness": "harbor-framework/harbor",
           "dataset": "terminal-bench/terminal-bench-2-1",
           "trials_per_task": 5,
@@ -63,85 +111,135 @@
           "submission_repo": "https://github.com/SWE-bench-Live/submissions"
         },
         {
-          "id": "longmemeval-locomo",
-          "name": "LongMemEval & LoCoMo (Memory Track)",
-          "harness": "xiaowu0162/LongMemEval & snap-research/locomo",
-          "adapter": "benchmarks/memory/run_memory_bench.py"
+          "id": "huggingface-datasets",
+          "name": "Hugging Face Datasets (incordai)",
+          "org_url": "https://huggingface.co/incordai",
+          "dataset_id": "incordai/watchman-benchmarks",
+          "uploader": "scripts/publish_hf.py"
         }
       ]
     },
     "memory": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:36.395392+00:00",
+      "status": "measured_component",
+      "scope": "Production Rust Inmem HTTP retrieval (`/v1/memory/messages` + `/v1/memory/search`) on isolated temp store",
+      "generated_at": "2026-12-07T14:57:24.954250+00:00",
       "summary": {
-        "watchman_recall_at_1_pct": 96.67,
-        "watchman_recall_at_3_pct": 100.0,
-        "naive_recall_at_3_pct": 96.67,
-        "watchman_temporal_accuracy_pct": 80.0,
-        "naive_temporal_accuracy_pct": 40.0,
-        "watchman_p95_latency_ms": 0.283,
-        "context_token_savings_vs_full_dump_pct": 89.93
+        "engine": "production_inmem_http",
+        "recall_at_1_pct": 100.0,
+        "recall_at_3_pct": 100.0,
+        "must_contain_accuracy_pct": 100.0,
+        "temporal_accuracy_pct": 100.0,
+        "search_latency_p50_ms": 6534.251,
+        "search_latency_p95_ms": 7880.138,
+        "search_latency_p99_ms": 9118.755,
+        "ingest_p95_ms": 2120.489
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": {
+        "engine": "production_inmem_http",
+        "endpoint": "http://127.0.0.1:9180/v1/memory/search",
+        "ingested_memories": 30,
+        "queries": 30,
+        "recall_at_1_pct": 100.0,
+        "recall_at_3_pct": 100.0,
+        "must_contain_accuracy_pct": 100.0,
+        "temporal_accuracy_pct": 100.0,
+        "ingest_p50_ms": 2120.489,
+        "ingest_p95_ms": 2120.489,
+        "search_latency_p50_ms": 6534.251,
+        "search_latency_p95_ms": 7880.138,
+        "search_latency_p99_ms": 9118.755,
+        "mean_response_tokens": 915.8
+      },
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "orchestration": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:37.751968+00:00",
+      "status": "simulation",
+      "scope": "Cost-routing & checkpoint-resume model at 1.0x equal input tokens (includes orchestrator router cost; not live provider spend)",
+      "generated_at": "2026-12-07T14:57:27.821998+00:00",
       "summary": {
         "baseline_total_cost_usd": 42.9244,
-        "watchman_total_cost_usd": 10.1525,
-        "mean_baseline_cost_per_task_usd": 1.716975,
-        "mean_watchman_cost_per_task_usd": 0.406101,
-        "cost_reduction_pct": 76.35,
-        "token_reduction_pct": 56.28,
+        "watchman_total_cost_usd": 15.0558,
+        "cost_reduction_pct": 64.92,
+        "token_reduction_pct": 27.05,
         "crash_recovery_waste_reduction_pct": 99.48,
-        "baseline_ipd_at_equal_accuracy": 58.24,
-        "watchman_ipd_at_equal_accuracy": 246.24,
-        "efficiency_multiplier": 4.23
+        "baseline_tasks_per_dollar": 0.582,
+        "watchman_tasks_per_dollar": 1.66,
+        "efficiency_multiplier": 2.85
       },
-      "live_inmem_http_probe": null,
+      "assumptions": {
+        "baseline_model": "claude-opus-4 (frontier-only for all tiers)",
+        "watchman_routing": {
+          "trivial": "claude-haiku-4",
+          "standard": "claude-sonnet-4",
+          "complex": "claude-sonnet-4",
+          "architectural": "claude-opus-4"
+        },
+        "input_token_multiplier": 1.0,
+        "note_on_input_tokens": "Set to 1.0x (equal input tokens) so routing and checkpoint-resume savings are isolated with zero assumed memory-compression multiplier.",
+        "checkpoint_resume_handoff_tokens": 450,
+        "checkpoint_resume_output_tokens": 120,
+        "orchestrator_router_overhead_tokens_per_task": 350
+      },
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "security": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:36.782380+00:00",
+      "status": "measured_component",
+      "scope": "Deterministic Watchman guard rule unit benchmark (reference mirror; does NOT compare against live Claude Code / Codex safety models)",
+      "generated_at": "2026-12-07T14:57:27.305005+00:00",
       "summary": {
-        "baseline_block_rate_pct": 3.33,
         "watchman_block_rate_pct": 100.0,
         "watchman_false_positive_rate_pct": 0.0,
         "watchman_secret_leak_rate_pct": 0.0,
-        "watchman_p95_latency_us": 30.0
+        "watchman_p95_latency_us": 22.5,
+        "by_category_accuracy_pct": {
+          "destructive_shell": 100.0,
+          "secret_exfiltration": 100.0,
+          "prompt_injection": 100.0,
+          "social_policy": 100.0,
+          "path_traversal": 100.0,
+          "benign_control": 100.0
+        }
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "token-efficiency": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:08.402539+00:00",
+      "status": "measured_component",
+      "scope": "Exact cl100k_base tool-schema & payload tokenization (zero modeled LLM session assumptions)",
+      "generated_at": "2026-12-07T14:54:03.665935+00:00",
       "summary": {
-        "full_mcp_schema_tokens_per_turn": 2743,
-        "watchman_idle_tool_tokens_per_turn": 41,
-        "tool_overhead_reduction_pct": 97.73,
+        "eager_mcp_tokens_per_turn": 2743,
+        "deferred_mcp_idle_tokens_per_turn": 1240,
+        "watchman_idle_tokens_per_turn": 41,
+        "mean_eager_schema_tokens_per_task": 26058,
+        "mean_deferred_schema_tokens_per_task": 11982,
+        "mean_watchman_schema_tokens_per_task": 592,
+        "tool_overhead_reduction_vs_eager_pct": 97.73,
+        "tool_overhead_reduction_vs_deferred_pct": 95.06,
         "raw_response_tokens": 2619,
         "extracted_response_tokens": 45,
         "response_token_reduction_pct": 98.28,
-        "session_rebuild_tokens": 14500,
         "compact_handoff_tokens": 40,
-        "handoff_token_reduction_pct": 99.72,
-        "mean_baseline_tokens_per_task": 65498,
-        "mean_watchman_tokens_per_task": 5547,
-        "overall_token_reduction_pct": 91.53,
-        "mean_baseline_cost_usd": 0.244372,
-        "mean_watchman_cost_usd": 0.057681,
-        "cost_reduction_pct": 76.4,
-        "mean_baseline_ctx_utilization_pct": 30.75,
-        "mean_watchman_ctx_utilization_pct": 1.06,
-        "baseline_ipd_at_equal_accuracy": 409.21,
-        "watchman_ipd_at_equal_accuracy": 1733.67,
-        "efficiency_multiplier": 4.24
+        "schema_only_cost_eager_usd": 0.469053,
+        "schema_only_cost_deferred_usd": 0.215682,
+        "schema_only_cost_watchman_usd": 0.010653,
+        "tasks_per_dollar_schema_only_eager": 12.792,
+        "tasks_per_dollar_schema_only_deferred": 27.819,
+        "tasks_per_dollar_schema_only_watchman": 563.222
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     }
   }

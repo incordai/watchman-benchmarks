@@ -19,14 +19,21 @@ jobs:
         run: |
           chmod +x reproduce.sh
           ./reproduce.sh
-      - name: Validate summary.json schema and integrity
+      - name: Validate summary.json schema and 4-tier status integrity
         run: |
           python -c "
           import json
           s = json.load(open('results/summary.json'))
-          assert s['schema_version'] == '1.0'
+          assert s['schema_version'] == '1.1', s['schema_version']
+          valid = {'measured_component', 'verified_live', 'simulation', 'pending'}
           for track in ('token-efficiency', 'memory', 'security', 'auditing', 'orchestration', 'coding'):
               assert track in s['tracks'], f'missing {track}'
+              st = s['tracks'][track]['status']
+              assert st in valid, f'{track} has invalid status {st}'
+          assert s['tracks']['token-efficiency']['status'] == 'measured_component'
+          assert s['tracks']['security']['status'] == 'measured_component'
+          assert s['tracks']['orchestration']['status'] == 'simulation'
+          assert s['tracks']['coding']['status'] == 'pending'
           assert s['headline_metrics']['security_secret_leak_rate_pct'] == 0.0
-          print('All benchmark tracks validated successfully.')
+          print('All 6 benchmark tracks and 4-tier status taxonomy validated successfully.')
           "

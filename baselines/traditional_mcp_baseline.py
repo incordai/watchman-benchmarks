@@ -1,7 +1,13 @@
-"""Shared token accounting, cost calculation, and Intelligence-per-Dollar helpers.
+"""Shared token accounting, cost calculation, and efficiency metric helpers.
 
-Used by every benchmark suite in `watchman-benchmarks` so baseline and Watchman
-measurements use identical tokenization, pricing, and aggregation rules.
+Primary Efficiency Metric:
+    Successful Tasks per Dollar = Number of Passed Tasks / Total Expenditure (USD)
+
+Status Taxonomy (enforced across all benchmark outputs):
+    - `measured_component`: Real production/component code executed & measured with zero modeled assumptions.
+    - `simulation`: Calculated from explicit engineering models/assumptions (listed in `assumptions`).
+    - `verified_live`: Real end-to-end LLM agents executed in isolated workspaces with verified provider telemetry.
+    - `pending`: Not yet evaluated.
 """
 
 from __future__ import annotations
@@ -13,6 +19,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 PRICING_PATH = ROOT / "baselines" / "pricing.json"
+
+VALID_STATUSES = frozenset({"measured_component", "simulation", "verified_live", "pending"})
 
 _TIKTOKEN_ENC = None
 _TOKENIZER_NAME = "deterministic_bpe_approx"
@@ -36,7 +44,6 @@ def count_tokens(text: str) -> int:
         return 0
     if _TIKTOKEN_ENC is not None:
         return len(_TIKTOKEN_ENC.encode(text))
-    # Calibrated against cl100k_base on JSON schemas and source code (~3.7 chars/tok + structural punctuation).
     chars = len(text)
     punct = sum(1 for c in text if c in '{}[]":,;()<>=/\\')
     return max(1, math.ceil((chars + punct * 0.45) / 3.85))
@@ -67,11 +74,15 @@ def estimate_cost_usd(
     return round(cost, 6)
 
 
-def intelligence_per_dollar(success_rate_pct: float, cost_per_successful_task_usd: float) -> float:
-    """Primary Watchman composite metric: PassRate (%) / Mean Cost per Successful Task (USD)."""
-    if cost_per_successful_task_usd <= 0.0:
+def successful_tasks_per_dollar(passed_tasks: int, total_cost_usd: float) -> float:
+    """Primary efficiency metric: Number of Passed Tasks / Total Expenditure (USD).
+
+    Unlike composite ratios that weight pass rate twice, this directly answers:
+    how many solved tasks does $1 buy?
+    """
+    if total_cost_usd <= 0.0 or passed_tasks <= 0:
         return 0.0
-    return round(success_rate_pct / cost_per_successful_task_usd, 2)
+    return round(passed_tasks / total_cost_usd, 3)
 
 
 def percentile(values: list[float], pct: float) -> float:

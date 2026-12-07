@@ -1,26 +1,45 @@
 {
   "track": "coding",
-  "status": "pending_live_run",
-  "generated_at": "2026-12-07T14:18:38.141259+00:00",
-  "note": "No live LLM CLI commands were supplied; zero synthetic coding scores are fabricated. Run with --baseline-cmd and --watchman-cmd, or submit via Harbor (Terminal-Bench 2.1) and microsoft/SWE-bench-Live (see benchmarks/coding/SUBMIT_LEADERBOARDS.md).",
-  "configured_pairs": [
-    {
-      "id": "claude-code-vs-watchman",
-      "baseline": "Claude Code (native CLI, MCP eager)",
-      "watchman": "Claude Code + Watchman (Inmem + on-demand tools + auditor)",
-      "model": "claude-sonnet-4"
-    },
-    {
-      "id": "codex-vs-watchman",
-      "baseline": "Codex CLI (native)",
-      "watchman": "Codex CLI + Watchman (Inmem + smart handoff + auditor)",
-      "model": "gpt-5-codex"
-    }
-  ],
+  "status": "pending",
+  "generated_at": "2026-12-07T14:59:01.627925+00:00",
+  "note": "No live LLM agent execution was triggered; zero synthetic coding scores are fabricated. Supply --repo, --baseline-cmd, --watchman-cmd, --verify-cmd, and --prompt to execute isolated git-worktree trials with strict provider telemetry validation, or submit via Terminal-Bench 2.1 (https://www.tbench.ai/run) and microsoft/SWE-bench-Live.",
+  "efficiency_leadership_matrix": {
+    "target_tasks": 50,
+    "repeats_per_config": 3,
+    "total_executions": 900,
+    "primary_metric": "successful_tasks_per_dollar = passed_tasks / total_expenditure_usd",
+    "configurations": [
+      {
+        "id": "native_claude_code",
+        "label": "1. Native Claude Code"
+      },
+      {
+        "id": "claude_code_eager_mcp",
+        "label": "2. Claude Code with Eager MCP"
+      },
+      {
+        "id": "claude_code_deferred_mcp",
+        "label": "3. Claude Code with Deferred MCP"
+      },
+      {
+        "id": "watchman_no_memory",
+        "label": "4. Watchman without Memory"
+      },
+      {
+        "id": "watchman_with_memory",
+        "label": "5. Watchman with Memory (Inmem)"
+      },
+      {
+        "id": "watchman_full_orchestrated_audited",
+        "label": "6. Full Watchman (Memory + Orchestration + Independent Auditor)"
+      }
+    ]
+  },
   "public_leaderboards": [
     {
       "id": "terminal-bench-2.1",
       "name": "Terminal-Bench 2.1 (tbench.ai)",
+      "run_guide": "https://www.tbench.ai/run",
       "harness": "harbor-framework/harbor",
       "dataset": "terminal-bench/terminal-bench-2-1",
       "trials_per_task": 5,
@@ -41,10 +60,11 @@
       "submission_repo": "https://github.com/SWE-bench-Live/submissions"
     },
     {
-      "id": "longmemeval-locomo",
-      "name": "LongMemEval & LoCoMo (Memory Track)",
-      "harness": "xiaowu0162/LongMemEval & snap-research/locomo",
-      "adapter": "benchmarks/memory/run_memory_bench.py"
+      "id": "huggingface-datasets",
+      "name": "Hugging Face Datasets (incordai)",
+      "org_url": "https://huggingface.co/incordai",
+      "dataset_id": "incordai/watchman-benchmarks",
+      "uploader": "scripts/publish_hf.py"
     }
   ]
 }

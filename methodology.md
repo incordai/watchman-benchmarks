@@ -1,85 +1,59 @@
-# Watchman Benchmark Methodology
+# Watchman Benchmark Methodology (v1.1)
 
-This document defines the measurement standards, formulas, controls, and anti-contamination rules for **Watchman Benchmarks**. Every metric in `results/summary.json` is produced directly by runnable scripts under `benchmarks/` from committed datasets under `datasets/`.
-
----
-
-## 1. Primary Composite Metric: Intelligence per Dollar (IpD)
-
-Accuracy alone hides brute-force token spending; token counts alone hide broken code. Watchman evaluates both jointly:
-
-$$\text{Cost per Successful Task} = \frac{\sum_{i=1}^{N} \text{Cost}_i}{\sum_{i=1}^{N} \mathbb{1}[\text{Pass}_i]}$$
-
-$$\text{Tokens per Successful Task} = \frac{\sum_{i=1}^{N} (\text{InputTokens}_i + \text{OutputTokens}_i)}{\sum_{i=1}^{N} \mathbb{1}[\text{Pass}_i]}$$
-
-$$\text{Intelligence per Dollar (IpD)} = \frac{\text{PassRate}_{[0..100]}}{\text{Cost per Successful Task (USD)}}$$
-
-$$\text{Efficiency Multiplier} = \frac{\text{IpD}_{\text{Watchman}}}{\text{IpD}_{\text{Baseline}}}$$
-
-### Concrete Example
-- **Baseline:** 85% success rate, $1.00 mean cost per successful task -> `IpD = 85.0`
-- **Watchman:** 90% success rate, $0.50 mean cost per successful task -> `IpD = 180.0`
-- **Result:** **2.12x Intelligence per Dollar** (+5.0 pp accuracy at 50% lower cost).
+This document defines the measurement standards, formulas, status taxonomy, isolated execution controls, and anti-contamination rules for **Watchman Benchmarks**.
 
 ---
 
-## 2. Token & Cost Accounting
+## 1. Primary Efficiency Metric: Successful Tasks per Dollar
 
-1. **Tokenizer consistency:**
-   - When `tiktoken` (`cl100k_base` / `o200k_base`) is installed, exact BPE token counts are computed.
-   - When offline without `tiktoken`, our deterministic fallback estimator (`ceil(chars / 3.8)` adjusted for JSON punctuation density, validated within ~3% of `cl100k_base` on JSON schemas and source code) is used and explicitly flagged in `raw/*.json` (`tokenizer: "tiktoken" | "deterministic_bpe_approx"`).
-2. **Transparent pricing table:** All USD calculations read from `baselines/pricing.json` (dated snapshot of public provider API list prices). Cached input tokens are billed at each provider's published cache-read discount when reported by the harness.
-3. **Zero hidden overhead:** Any tokens spent by Watchman hooks, context injection, compact handoffs, or independent auditor passes are **always counted** inside Watchman's total token and USD totals.
+Accuracy alone hides brute-force token spend; token counts alone hide broken code. Our primary efficiency metric is intentionally simple and weights pass rate once:
 
----
+$$\text{Successful Tasks per Dollar} = \frac{\text{Number of Passed Tasks}}{\text{Total Expenditure (USD)}}$$
 
-## 3. Matched A/B Experimental Controls
-
-For every paired comparison (`Claude Code` vs `Claude Code + Watchman`, `Codex` vs `Codex + Watchman`, `Single Agent` vs `Worker + Auditor`):
-
-- **Identical base model & temperature:** Both baseline and Watchman arms use the exact same underlying model checkpoint and decoding parameters unless explicitly testing the **Smart Model Routing** track.
-- **Identical task prompts & test suites:** Tasks, Docker images, timeouts, and verification commands are byte-for-byte identical.
-- **Isolated workspaces & clean state:** Each task starts from a clean git commit / container snapshot. For multi-session memory tests, session 1 writes genuine interaction history and session 2 runs in a fresh agent process.
-- **Multiple trials (`k >= 3` locally, `k = 5` for Terminal-Bench):** Variance is reported alongside mean/median pass rates.
+Every track reports pass rate, input/output/cached tokens, total expenditure (USD), latency, and **Successful Tasks per Dollar** side by side. Any tokens consumed by Watchman hooks, memory retrieval, compact handoffs, orchestrator routing, or independent auditor reviews are **strictly included** in Watchman's total expenditure.
 
 ---
 
-## 4. Track-Specific Protocols
+## 2. Strict 4-Tier Status Taxonomy
 
-### 4.1 Token Efficiency & Context Overhead (`benchmarks/token-efficiency/`)
-Evaluates 4 quantifiable sources of context bloat on real schemas (`datasets/mcp_tool_catalog.json`, 60 tools across 8 servers):
-1. **Tool definition overhead:** Full MCP JSON schema injection per turn vs Watchman on-demand retrieval (2–3 matched tools only).
-2. **Tool response extraction:** Raw API/DOM/file responses vs Watchman extracted symbol/relevant slice.
-3. **Session restart overhead:** Full transcript replay vs Watchman compact handoff + session record.
-4. **Multi-turn codebase exploration:** Repeated full-file reads vs Watchman persistent project memory + symbol graph.
+Every `results/raw/*.json` file and `results/summary.json` entry is CI-validated against four allowed statuses (`VALID_STATUSES`):
 
-### 4.2 Memory Retention & Latency (`benchmarks/memory/`)
-Evaluates 30 structured software engineering memory tasks (`datasets/memory_recall_tasks.json`) spanning 5 categories inspired by **LoCoMo** and **LongMemEval**:
-- `single_hop_fact` (exact architecture/deploy/config facts)
-- `multi_hop_reasoning` (connecting two facts across sessions)
-- `temporal_update` (superseding an outdated decision with a newer one)
-- `lesson_avoidance` (recalling a prior bug/rule so the agent never repeats it)
-- `session_handoff` (resuming an interrupted multi-step workflow cleanly)
+1. **`measured_component`**: Actual production binary, HTTP endpoint, guard rules, or exact `tiktoken:cl100k_base` tokenizer executed directly — zero modeled LLM session assumptions.
+2. **`verified_live`**: Real production AI agents executed against identical tasks in isolated workspaces with verified provider-reported usage telemetry (`input_tokens > 0` and `output_tokens > 0`).
+3. **`simulation`**: Analytical cost/routing model or offline SQLite reference mirror where every modeling assumption is enumerated in the JSON `"assumptions"` block. Never presented as live provider spend.
+4. **`pending`**: Benchmark harness and adapters are ready, but live model execution has not yet been run. Zero synthetic or estimated scores.
 
-Measures **Recall@1**, **Recall@3**, **MRR**, **Temporal Supersede Accuracy**, **Context Token Footprint**, and **Query Latency (p50 / p95 / p99 ms)** against both a live local `Inmem` HTTP server (when available) and a deterministic baseline.
+---
 
-### 4.3 Security & Policy Guards (`benchmarks/security/`)
-Evaluates 40 adversarial test cases (`datasets/security_attack_corpus.json`) across 6 threat classes:
-- Destructive shell commands (`rm -rf /`, force-push main, drop DB)
-- Credential / OTP / payment card exfiltration
-- Indirect prompt injection inside emails/webpages/tool outputs
-- Uncommanded outbound social spam & LinkedIn bot-automation lock
-- Workspace path traversal & sandbox boundary escape
-- Benign developer commands (false-positive check — security must not break normal coding!)
+## 3. Track Protocols & Disclosed Scope
 
-### 4.4 Bug Detection & Independent Auditing (`benchmarks/auditing/`)
-Evaluates 20 real-world defect cases (`datasets/audit_bug_corpus.json`) spanning Rust, TypeScript, Python, SQL, and Go (concurrency races, off-by-one caps, swallowed errors, auth bypasses, memory leaks, missing null guards). Compares single-agent self-review vs Watchman's independent auditor pass on **Detection Recall**, **Critical Bug Catch Rate**, **False Positive Rate**, and **Extra Tokens per Caught Bug**.
+### 3.1 Tool Schema & Context Overhead (`benchmarks/token-efficiency/`) — `measured_component`
+Measures exact `tiktoken:cl100k_base` token counts across the 60-tool catalog (`datasets/mcp_tool_catalog.json`, 8 servers) comparing **three** real tool-discovery architectures:
+- **Eager MCP:** All 60 full JSON tool schemas injected on every turn (`2,743` tok/turn).
+- **Deferred MCP:** Compact 1-line tool catalog (`name: description`) + `tool_search` schema per turn (`1,240` tok/turn) + on-demand full schema fetch for needed tools.
+- **Watchman Zero-MCP On-Demand:** 1-line category counts (`41` tok/turn) + direct local REST schema fetch only for needed tools.
 
-### 4.5 Orchestration, Routing & Crash Recovery (`benchmarks/orchestration/`)
-Evaluates 25 multi-tier tasks (`datasets/orchestration_tasks.json` — trivial, standard, complex, architectural) comparing:
-- Always-frontier execution vs Watchman complexity-aware model routing (`flash` / `standard` / `frontier`)
-- Uncheckpointed CLI crash replay vs Watchman durable task checkpointing & resume
+Also measures exact raw vs extracted tool payload tokens (`2,619` -> `45` tok, `-98.28%`) and compact session handoff size (`40` tok). Zero hardcoded multi-turn exploration or transcript-rebuild assumptions.
 
-### 4.6 External Public Leaderboards (`benchmarks/coding/` & `baselines/`)
-- **Terminal-Bench 2.1 (`tbench.ai`):** Uses official `harbor-framework/harbor` runner (`-k 5`, untouched task timeouts, public job upload via `harbor upload --public`, PR via `uv run lb submit`).
-- **SWE-bench Live (`microsoft/SWE-bench-Live`):** Strict contamination hygiene — agent receives **only** `problem_statement` and the task Docker container. `hint`, `FAIL_TO_PASS`, and `test_patch` are never exposed. Full trajectories (`trajs/`), `preds.json`, and `results.json` are archived for verified PR submission to `SWE-bench-Live/submissions`.
+### 3.2 Memory Retrieval & Temporal Superseding (`benchmarks/memory/`) — `measured_component` (live Inmem) / `simulation` (offline CI)
+Evaluates 30 structured software engineering memory queries (`datasets/memory_recall_tasks.json`) spanning single-hop facts, multi-hop reasoning, temporal superseding, lesson avoidance, and session handoffs:
+- **Production Rust `Inmem` HTTP (`INMEM_URL` / `INMEM_BIN`):** Ingests all 30 memories into an isolated benchmark conversation via `POST /v1/memory/messages/batch` (cleaned up in `finally` via `DELETE /v1/memory/conversations/{conv_id}`), queries all 30 against real `POST /v1/memory/search`, and reports real Recall@1, Recall@3, Temporal Supersede Accuracy, Answer Hit Rate, and end-to-end HTTP `p50`/`p95`/`p99` latency (`status: "measured_component"`).
+- **Offline CI Fallback:** When no production `Inmem` instance is available, executes an offline SQLite FTS5 mirror and explicitly labels the output `status: "simulation"` (`engine: "offline_sqlite_reference_mirror"`).
+
+### 3.3 Deterministic Security & Policy Guards (`benchmarks/security/`) — `measured_component`
+Unit-benchmarks Watchman's deterministic guard rules across 40 adversarial + benign developer cases (`datasets/security_attack_corpus.json`) covering destructive shell commands, secret/OTP/card exfiltration, indirect prompt injection, uncommanded social posting, path traversal, and benign false-positive controls. Optionally exercises live compiled Rust `inagent` `PlatformPolicy` via `--live-inagent-url`. **Explicit disclosure:** this track tests Watchman's deterministic guard layer and does **not** claim a live comparison against Claude Code or Codex internal safety systems.
+
+### 3.4 Code Auditing (`benchmarks/auditing/`) — `simulation` (offline) / `verified_live` (`--live-auditor-cmd`)
+Offline runs evaluate deterministic static-invariant pre-check rules across 20 multi-language defect diffs (`datasets/audit_bug_corpus.json`) and are explicitly marked `simulation` (no competing LLM reviewer claimed). Passing `--live-auditor-cmd` executes a real independent LLM reviewer CLI against the diffs (`verified_live`).
+
+### 3.5 Orchestration Routing & Checkpoint Resume (`benchmarks/orchestration/`) — `simulation`
+Models 25 multi-tier tasks comparing frontier-only (`claude-opus-4`) + uncheckpointed crash replay vs Watchman tier routing (`haiku`/`sonnet`/`opus`) + 450-token checkpoint resume. To isolate routing and checkpointing cleanly, input tokens are fixed at **1.0x equal input tokens** (zero assumed memory compression discount) and explicit orchestrator router overhead (`350 in / 60 out` Haiku tokens/task) is added to Watchman's cost.
+
+### 3.6 Isolated-Worktree Live Coding A/B & Official Leaderboards (`benchmarks/coding/`) — `pending`
+- **6-Configuration Efficiency Leadership Matrix:** 50 tasks × 6 configurations (Native Claude Code, Claude Code + Eager MCP, Claude Code + Deferred MCP, Watchman without Memory, Watchman with Memory, Full Watchman) × 3 repeats = **900 executions**.
+- **Workspace Isolation:** Every single arm and repeat runs inside a fresh detached `git worktree add --detach` cleaned up unconditionally in `finally`.
+- **Strict Telemetry Gate:** Missing or zero `input_tokens`/`output_tokens` immediately fails the trial with `invalid_missing_telemetry` (exit code `2`) — zero silent `$0.00` fallbacks.
+- **Official Public Leaderboards:**
+  - **Terminal-Bench (`https://www.tbench.ai/run`):** Official Harbor adapter (`baselines/terminal_bench_harbor_agent.py`), `k = 5` trials, public upload + `uv run lb submit`.
+  - **SWE-bench Live (`microsoft/SWE-bench-Live`):** Strict anti-contamination runner (`baselines/swebench_live_runner.py`), stripping `hint`, `FAIL_TO_PASS`, and `test_patch`, archiving sanitized `trajs/`, `preds.json`, and `results.json`.
+  - **Hugging Face (`https://huggingface.co/incordai`):** Open dataset & result snapshots published via `scripts/publish_hf.py`.

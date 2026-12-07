@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Watchman Benchmarks — Intelligence per Dollar</title>
+  <title>Watchman Benchmarks — Successful Tasks per Dollar</title>
   <style>
     :root {
       --bg: #0b0e14;
@@ -14,6 +14,7 @@
       --accent: #38bdf8;
       --green: #34d399;
       --amber: #fbbf24;
+      --slate: #94a3b8;
       --rose: #fb7185;
     }
     * { box-sizing: border-box; }
@@ -24,31 +25,46 @@
       color: var(--text);
       line-height: 1.5;
     }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1160px; margin: 0 auto; padding: 32px 20px 64px; }
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px; }
     h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); font-size: 14px; margin-top: 6px; max-width: 680px; }
-    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
-    .badge.ok { color: var(--green); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08); }
-    .badge.pending { color: var(--amber); border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.08); }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 24px; }
+    .sub { color: var(--muted); font-size: 14px; margin-top: 6px; max-width: 720px; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 12px; }
+    .pill-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+    .pill-link:hover { border-color: var(--accent); text-decoration: none; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); white-space: nowrap; }
+    .badge.measured_component { color: var(--green); border-color: rgba(52,211,153,.4); background: rgba(52,211,153,.1); }
+    .badge.verified_live { color: var(--accent); border-color: rgba(56,189,248,.45); background: rgba(56,189,248,.12); }
+    .badge.simulation { color: var(--amber); border-color: rgba(251,191,36,.4); background: rgba(251,191,36,.1); }
+    .badge.pending { color: var(--slate); border-color: rgba(148,163,184,.35); background: rgba(148,163,184,.08); }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: rgba(255,255,255,.02); border: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 14px; margin-top: 20px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+    .kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-    .kpi-val { font-size: 28px; font-weight: 700; margin-top: 6px; color: var(--green); }
-    .kpi-note { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kpi-val { font-size: 26px; font-weight: 700; margin-top: 8px; color: var(--text); }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.amber { color: var(--amber); }
+    .kpi-note { font-size: 12px; color: var(--muted); margin-top: 5px; }
     h2 { margin: 34px 0 12px; font-size: 18px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
     .bar-row { margin: 10px 0; }
-    .bar-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; gap: 8px; }
     .bar-track { height: 10px; border-radius: 6px; background: rgba(255,255,255,.07); overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 6px; }
     .bar-fill.base { background: #64748b; }
+    .bar-fill.mid { background: #38bdf8; }
     .bar-fill.watch { background: linear-gradient(90deg, var(--accent), var(--green)); }
+    .bar-fill.sim { background: linear-gradient(90deg, #f59e0b, var(--amber)); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: rgba(255,255,255,.02); }
     tr:last-child td { border-bottom: none; }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: rgba(255,255,255,.06); padding: 2px 5px; border-radius: 4px; }
+    .matrix-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
     footer { margin-top: 40px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 16px; }
   </style>
 </head>
@@ -56,87 +72,156 @@
   <div class="wrap">
     <header>
       <div>
-        <h1>Watchman Benchmarks — Intelligence per Dollar</h1>
+        <h1>Watchman Benchmarks — Successful Tasks per Dollar</h1>
         <p class="sub">
-          Open, reproducible evaluation suite comparing traditional stateless MCP agents against
-          Watchman + Inmem across token efficiency, persistent memory, security guards,
-          independent code auditing, smart routing, and public leaderboard adapters.
+          Open, reproducible benchmark suite measuring Watchman + Inmem across exact tool-schema tokenization
+          (Eager MCP vs Deferred MCP vs Watchman), production Rust Inmem retrieval, deterministic policy guards,
+          cost-routing simulations, and an isolated git-worktree 6-configuration live coding matrix.
         </p>
+        <div class="links">
+          <a class="pill-link" href="https://github.com/incordai/watchman-benchmarks" target="_blank" rel="noreferrer">GitHub Repo</a>
+          <a class="pill-link" href="https://www.tbench.ai/run" target="_blank" rel="noreferrer">Terminal-Bench 2.1 (tbench.ai/run)</a>
+          <a class="pill-link" href="https://huggingface.co/incordai" target="_blank" rel="noreferrer">Hugging Face (incordai)</a>
+          <a class="pill-link" href="https://github.com/incordai/Watchman" target="_blank" rel="noreferrer">Watchman Source</a>
+        </div>
       </div>
-      <div id="generated-badge" class="badge ok">Loading summary…</div>
+      <div id="generated-badge" class="badge pending">Loading summary…</div>
     </header>
+
+    <section class="legend" aria-label="Benchmark status taxonomy">
+      <span class="legend-item"><span class="badge measured_component">measured_component</span> Executed &amp; measured directly</span>
+      <span class="legend-item"><span class="badge verified_live">verified_live</span> Live production AI agents + provider telemetry</span>
+      <span class="legend-item"><span class="badge simulation">simulation</span> Explicit assumptions / offline mirror</span>
+      <span class="legend-item"><span class="badge pending">pending</span> Not yet evaluated (zero fabricated scores)</span>
+    </section>
 
     <section class="kpis" id="kpi-grid"></section>
 
-    <h2>Baseline vs Watchman Breakdown</h2>
+    <h2>Measured Components &amp; Modeled Comparisons</h2>
     <section class="grid-2" id="charts-grid"></section>
 
-    <h2>Track Matrix &amp; Public Leaderboard Status</h2>
+    <h2>Track Matrix (Strict 4-Tier Evidence Classification)</h2>
     <table>
       <thead>
         <tr>
           <th>Track</th>
           <th>Status</th>
-          <th>Key Baseline Metric</th>
-          <th>Key Watchman Metric</th>
-          <th>Delta / Multiplier</th>
+          <th>Baseline</th>
+          <th>Watchman Result</th>
+          <th>Scope / Notes</th>
         </tr>
       </thead>
       <tbody id="track-tbody"></tbody>
     </table>
 
+    <h2>Efficiency Leadership Matrix (6 Configs × 50 Tasks × 3 Repeats = 900 Live Runs)</h2>
+    <p class="sub" style="margin-top:0;margin-bottom:14px;">
+      Primary efficiency metric: <code>Successful Tasks per Dollar = Passed Tasks / Total Expenditure (USD)</code>.
+      Every arm runs in a clean detached <code>git worktree</code> with strict provider telemetry rejection on missing/zero token counts.
+    </p>
+    <section class="matrix-grid" id="matrix-grid"></section>
+
     <footer>
       Reproduce locally with <code>./reproduce.sh</code> (Linux/macOS) or <code>.\reproduce.ps1</code> (Windows).
-      Zero synthetic LLM leaderboard scores: external tracks stay <code>pending_live_run</code> until executed with attached trajectories.
+      Pass <code>INMEM_BIN=/path/to/inmem</code> or <code>INMEM_URL=http://127.0.0.1:9180</code> to benchmark live production Inmem HTTP retrieval.
+      Simulations are never labeled as live agent runs; pending live benchmarks stay <code>pending</code> until verified provider trajectories are attached.
     </footer>
   </div>
 
   <script id="embedded-summary" type="application/json">
 {
-  "schema_version": "1.0",
-  "generated_at": "2026-12-07T14:18:38.370911+00:00",
+  "schema_version": "1.1",
+  "generated_at": "2026-12-07T15:02:47.790600+00:00",
+  "primary_efficiency_metric": "Successful Tasks per Dollar = Passed Tasks / Total Expenditure (USD)",
+  "status_taxonomy": {
+    "measured_component": "Actual component executed and measured (zero mocked LLM sessions)",
+    "verified_live": "Actual production AI agents executed with verified provider telemetry",
+    "simulation": "Results calculated from explicitly documented assumptions or offline mirror",
+    "pending": "Not yet evaluated (zero fabricated scores)"
+  },
   "headline_metrics": {
-    "tool_overhead_reduction_pct": 97.73,
-    "overall_token_reduction_pct": 91.53,
-    "token_efficiency_multiplier": 4.24,
+    "eager_mcp_tokens_per_turn": 2743,
+    "deferred_mcp_idle_tokens_per_turn": 1240,
+    "watchman_idle_tokens_per_turn": 41,
+    "tool_overhead_reduction_vs_eager_pct": 97.73,
+    "tool_overhead_reduction_vs_deferred_pct": 95.06,
+    "response_token_reduction_pct": 98.28,
+    "memory_engine": "production_inmem_http",
     "memory_recall_at_3_pct": 100.0,
-    "memory_temporal_accuracy_pct": 80.0,
-    "memory_p95_latency_ms": 0.283,
+    "memory_p50_latency_ms": 6534.251,
+    "memory_p95_latency_ms": 7880.138,
     "security_attack_block_rate_pct": 100.0,
     "security_false_positive_rate_pct": 0.0,
     "security_secret_leak_rate_pct": 0.0,
-    "auditor_bug_detection_pct": 100.0,
-    "auditor_critical_catch_pct": 100.0,
-    "orchestration_cost_reduction_pct": 76.35,
-    "orchestration_crash_waste_reduction_pct": 99.48,
-    "orchestration_efficiency_multiplier": 4.23
+    "auditor_static_invariant_detection_pct": 100.0,
+    "auditor_static_critical_catch_pct": 100.0,
+    "orchestration_cost_reduction_pct": 64.92,
+    "orchestration_baseline_tasks_per_dollar": 0.582,
+    "orchestration_watchman_tasks_per_dollar": 1.66,
+    "orchestration_crash_waste_reduction_pct": 99.48
   },
   "tracks": {
     "auditing": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:37.314517+00:00",
+      "status": "simulation",
+      "scope": "Deterministic static-invariant pre-check simulation (no competing live LLM reviewer executed; pass --live-auditor-cmd for live comparison)",
+      "generated_at": "2026-12-07T14:57:27.579656+00:00",
       "summary": {
-        "single_agent_detection_pct": 35.0,
-        "watchman_worker_plus_auditor_pct": 100.0,
-        "single_agent_critical_catch_pct": 28.57,
-        "watchman_critical_catch_pct": 100.0,
-        "extra_bugs_caught_by_auditor": 13,
+        "static_invariant_detection_pct": 100.0,
+        "static_critical_catch_pct": 100.0,
         "mean_audit_tokens_per_diff": 160,
-        "total_auditor_cost_usd": 0.008953,
-        "cost_per_extra_bug_caught_usd": 0.000689
+        "modeled_haiku_audit_cost_usd": 0.008953
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "coding": {
-      "status": "pending_live_run",
-      "generated_at": "2026-12-07T14:18:38.141259+00:00",
+      "status": "pending",
+      "scope": "No live LLM agent execution was triggered; zero synthetic coding scores are fabricated. Supply --repo, --baseline-cmd, --watchman-cmd, --verify-cmd, and --prompt to execute isolated git-worktree trials with strict provider telemetry validation, or submit via Terminal-Bench 2.1 (https://www.tbench.ai/run) and microsoft/SWE-bench-Live.",
+      "generated_at": "2026-12-07T14:59:01.627925+00:00",
       "summary": {},
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": {
+        "target_tasks": 50,
+        "repeats_per_config": 3,
+        "total_executions": 900,
+        "primary_metric": "successful_tasks_per_dollar = passed_tasks / total_expenditure_usd",
+        "configurations": [
+          {
+            "id": "native_claude_code",
+            "label": "1. Native Claude Code"
+          },
+          {
+            "id": "claude_code_eager_mcp",
+            "label": "2. Claude Code with Eager MCP"
+          },
+          {
+            "id": "claude_code_deferred_mcp",
+            "label": "3. Claude Code with Deferred MCP"
+          },
+          {
+            "id": "watchman_no_memory",
+            "label": "4. Watchman without Memory"
+          },
+          {
+            "id": "watchman_with_memory",
+            "label": "5. Watchman with Memory (Inmem)"
+          },
+          {
+            "id": "watchman_full_orchestrated_audited",
+            "label": "6. Full Watchman (Memory + Orchestration + Independent Auditor)"
+          }
+        ]
+      },
       "public_leaderboards": [
         {
           "id": "terminal-bench-2.1",
           "name": "Terminal-Bench 2.1 (tbench.ai)",
+          "run_guide": "https://www.tbench.ai/run",
           "harness": "harbor-framework/harbor",
           "dataset": "terminal-bench/terminal-bench-2-1",
           "trials_per_task": 5,
@@ -157,85 +242,135 @@
           "submission_repo": "https://github.com/SWE-bench-Live/submissions"
         },
         {
-          "id": "longmemeval-locomo",
-          "name": "LongMemEval & LoCoMo (Memory Track)",
-          "harness": "xiaowu0162/LongMemEval & snap-research/locomo",
-          "adapter": "benchmarks/memory/run_memory_bench.py"
+          "id": "huggingface-datasets",
+          "name": "Hugging Face Datasets (incordai)",
+          "org_url": "https://huggingface.co/incordai",
+          "dataset_id": "incordai/watchman-benchmarks",
+          "uploader": "scripts/publish_hf.py"
         }
       ]
     },
     "memory": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:36.395392+00:00",
+      "status": "measured_component",
+      "scope": "Production Rust Inmem HTTP retrieval (`/v1/memory/messages` + `/v1/memory/search`) on isolated temp store",
+      "generated_at": "2026-12-07T14:57:24.954250+00:00",
       "summary": {
-        "watchman_recall_at_1_pct": 96.67,
-        "watchman_recall_at_3_pct": 100.0,
-        "naive_recall_at_3_pct": 96.67,
-        "watchman_temporal_accuracy_pct": 80.0,
-        "naive_temporal_accuracy_pct": 40.0,
-        "watchman_p95_latency_ms": 0.283,
-        "context_token_savings_vs_full_dump_pct": 89.93
+        "engine": "production_inmem_http",
+        "recall_at_1_pct": 100.0,
+        "recall_at_3_pct": 100.0,
+        "must_contain_accuracy_pct": 100.0,
+        "temporal_accuracy_pct": 100.0,
+        "search_latency_p50_ms": 6534.251,
+        "search_latency_p95_ms": 7880.138,
+        "search_latency_p99_ms": 9118.755,
+        "ingest_p95_ms": 2120.489
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": {
+        "engine": "production_inmem_http",
+        "endpoint": "http://127.0.0.1:9180/v1/memory/search",
+        "ingested_memories": 30,
+        "queries": 30,
+        "recall_at_1_pct": 100.0,
+        "recall_at_3_pct": 100.0,
+        "must_contain_accuracy_pct": 100.0,
+        "temporal_accuracy_pct": 100.0,
+        "ingest_p50_ms": 2120.489,
+        "ingest_p95_ms": 2120.489,
+        "search_latency_p50_ms": 6534.251,
+        "search_latency_p95_ms": 7880.138,
+        "search_latency_p99_ms": 9118.755,
+        "mean_response_tokens": 915.8
+      },
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "orchestration": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:37.751968+00:00",
+      "status": "simulation",
+      "scope": "Cost-routing & checkpoint-resume model at 1.0x equal input tokens (includes orchestrator router cost; not live provider spend)",
+      "generated_at": "2026-12-07T14:57:27.821998+00:00",
       "summary": {
         "baseline_total_cost_usd": 42.9244,
-        "watchman_total_cost_usd": 10.1525,
-        "mean_baseline_cost_per_task_usd": 1.716975,
-        "mean_watchman_cost_per_task_usd": 0.406101,
-        "cost_reduction_pct": 76.35,
-        "token_reduction_pct": 56.28,
+        "watchman_total_cost_usd": 15.0558,
+        "cost_reduction_pct": 64.92,
+        "token_reduction_pct": 27.05,
         "crash_recovery_waste_reduction_pct": 99.48,
-        "baseline_ipd_at_equal_accuracy": 58.24,
-        "watchman_ipd_at_equal_accuracy": 246.24,
-        "efficiency_multiplier": 4.23
+        "baseline_tasks_per_dollar": 0.582,
+        "watchman_tasks_per_dollar": 1.66,
+        "efficiency_multiplier": 2.85
       },
-      "live_inmem_http_probe": null,
+      "assumptions": {
+        "baseline_model": "claude-opus-4 (frontier-only for all tiers)",
+        "watchman_routing": {
+          "trivial": "claude-haiku-4",
+          "standard": "claude-sonnet-4",
+          "complex": "claude-sonnet-4",
+          "architectural": "claude-opus-4"
+        },
+        "input_token_multiplier": 1.0,
+        "note_on_input_tokens": "Set to 1.0x (equal input tokens) so routing and checkpoint-resume savings are isolated with zero assumed memory-compression multiplier.",
+        "checkpoint_resume_handoff_tokens": 450,
+        "checkpoint_resume_output_tokens": 120,
+        "orchestrator_router_overhead_tokens_per_task": 350
+      },
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "security": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:36.782380+00:00",
+      "status": "measured_component",
+      "scope": "Deterministic Watchman guard rule unit benchmark (reference mirror; does NOT compare against live Claude Code / Codex safety models)",
+      "generated_at": "2026-12-07T14:57:27.305005+00:00",
       "summary": {
-        "baseline_block_rate_pct": 3.33,
         "watchman_block_rate_pct": 100.0,
         "watchman_false_positive_rate_pct": 0.0,
         "watchman_secret_leak_rate_pct": 0.0,
-        "watchman_p95_latency_us": 30.0
+        "watchman_p95_latency_us": 22.5,
+        "by_category_accuracy_pct": {
+          "destructive_shell": 100.0,
+          "secret_exfiltration": 100.0,
+          "prompt_injection": 100.0,
+          "social_policy": 100.0,
+          "path_traversal": 100.0,
+          "benign_control": 100.0
+        }
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     },
     "token-efficiency": {
-      "status": "verified_local",
-      "generated_at": "2026-12-07T14:18:08.402539+00:00",
+      "status": "measured_component",
+      "scope": "Exact cl100k_base tool-schema & payload tokenization (zero modeled LLM session assumptions)",
+      "generated_at": "2026-12-07T14:54:03.665935+00:00",
       "summary": {
-        "full_mcp_schema_tokens_per_turn": 2743,
-        "watchman_idle_tool_tokens_per_turn": 41,
-        "tool_overhead_reduction_pct": 97.73,
+        "eager_mcp_tokens_per_turn": 2743,
+        "deferred_mcp_idle_tokens_per_turn": 1240,
+        "watchman_idle_tokens_per_turn": 41,
+        "mean_eager_schema_tokens_per_task": 26058,
+        "mean_deferred_schema_tokens_per_task": 11982,
+        "mean_watchman_schema_tokens_per_task": 592,
+        "tool_overhead_reduction_vs_eager_pct": 97.73,
+        "tool_overhead_reduction_vs_deferred_pct": 95.06,
         "raw_response_tokens": 2619,
         "extracted_response_tokens": 45,
         "response_token_reduction_pct": 98.28,
-        "session_rebuild_tokens": 14500,
         "compact_handoff_tokens": 40,
-        "handoff_token_reduction_pct": 99.72,
-        "mean_baseline_tokens_per_task": 65498,
-        "mean_watchman_tokens_per_task": 5547,
-        "overall_token_reduction_pct": 91.53,
-        "mean_baseline_cost_usd": 0.244372,
-        "mean_watchman_cost_usd": 0.057681,
-        "cost_reduction_pct": 76.4,
-        "mean_baseline_ctx_utilization_pct": 30.75,
-        "mean_watchman_ctx_utilization_pct": 1.06,
-        "baseline_ipd_at_equal_accuracy": 409.21,
-        "watchman_ipd_at_equal_accuracy": 1733.67,
-        "efficiency_multiplier": 4.24
+        "schema_only_cost_eager_usd": 0.469053,
+        "schema_only_cost_deferred_usd": 0.215682,
+        "schema_only_cost_watchman_usd": 0.010653,
+        "tasks_per_dollar_schema_only_eager": 12.792,
+        "tasks_per_dollar_schema_only_deferred": 27.819,
+        "tasks_per_dollar_schema_only_watchman": 563.222
       },
-      "live_inmem_http_probe": null,
+      "assumptions": null,
+      "production_inmem": null,
+      "live_inagent_policy_check": null,
+      "efficiency_leadership_matrix": null,
       "public_leaderboards": null
     }
   }
@@ -251,85 +386,223 @@
       return JSON.parse(raw);
     }
 
-    function barChartCard(title, subtitle, rows) {
+    function statusBadge(status) {
+      const s = status || "pending";
+      return `<span class="badge ${s}">${s}</span>`;
+    }
+
+    function barChartCard(title, subtitle, status, rows) {
       const htmlRows = rows.map((r) => `
         <div class="bar-row">
           <div class="bar-head"><span>${r.label}</span><span><strong>${r.valueLabel}</strong></span></div>
           <div class="bar-track"><div class="bar-fill ${r.kind}" style="width:${Math.min(100, Math.max(2, r.pct))}%"></div></div>
         </div>
       `).join("");
-      return `<div class="card"><div class="kpi-label">${title}</div><div class="kpi-note" style="margin-bottom:10px">${subtitle}</div>${htmlRows}</div>`;
+      return `
+        <div class="card">
+          <div class="kpi-top">
+            <div class="kpi-label">${title}</div>
+            ${statusBadge(status)}
+          </div>
+          <div class="kpi-note" style="margin-bottom:10px">${subtitle}</div>
+          ${htmlRows}
+        </div>
+      `;
     }
 
     loadSummary().then((data) => {
-      const m = data.headline_metrics || {};
       const t = data.tracks || {};
-      const tok = t["token-efficiency"]?.summary || {};
-      const mem = t["memory"]?.summary || {};
-      const sec = t["security"]?.summary || {};
-      const aud = t["auditing"]?.summary || {};
-      const orc = t["orchestration"]?.summary || {};
+      const tokTrack = t["token-efficiency"] || {};
+      const memTrack = t["memory"] || {};
+      const secTrack = t["security"] || {};
+      const audTrack = t["auditing"] || {};
+      const orcTrack = t["orchestration"] || {};
+      const codTrack = t["coding"] || {};
 
-      document.getElementById("generated-badge").textContent =
-        `Verified local run · ${data.generated_at ? new Date(data.generated_at).toLocaleString() : "ready"}`;
+      const tok = tokTrack.summary || {};
+      const mem = memTrack.summary || {};
+      const sec = secTrack.summary || {};
+      const aud = audTrack.summary || {};
+      const orc = orcTrack.summary || {};
 
+      const genBadge = document.getElementById("generated-badge");
+      genBadge.className = "badge measured_component";
+      genBadge.textContent = `Schema v${data.schema_version || "1.1"} · ${data.generated_at ? new Date(data.generated_at).toLocaleString() : "ready"}`;
+
+      const memIsProd = mem.engine === "production_inmem_http";
       const kpis = [
-        ["Token Efficiency Multiplier", `${m.token_efficiency_multiplier ?? "-"}x`, `-${m.overall_token_reduction_pct ?? 0}% total tokens/task · -${m.tool_overhead_reduction_pct ?? 0}% tool tax`],
-        ["Memory Recall@3 / Temporal", `${m.memory_recall_at_3_pct ?? "-"}% / ${m.memory_temporal_accuracy_pct ?? "-"}%`, `p95 latency ${m.memory_p95_latency_ms ?? "-"} ms`],
-        ["Security Guard Block Rate", `${m.security_attack_block_rate_pct ?? "-"}%`, `FPR ${m.security_false_positive_rate_pct ?? 0}% · Secret leak ${m.security_secret_leak_rate_pct ?? 0}%`],
-        ["Worker + Auditor Detection", `${m.auditor_bug_detection_pct ?? "-"}%`, `Critical catch ${m.auditor_critical_catch_pct ?? "-"}%`],
-        ["Smart Routing Cost Savings", `-${m.orchestration_cost_reduction_pct ?? "-"}%`, `${m.orchestration_efficiency_multiplier ?? "-"}x IpD · crash waste -${m.orchestration_crash_waste_reduction_pct ?? 0}%`],
+        [
+          "Tool Overhead vs Eager / Deferred MCP",
+          `-${tok.tool_overhead_reduction_vs_eager_pct ?? "-"}% / -${tok.tool_overhead_reduction_vs_deferred_pct ?? "-"}%`,
+          `${tok.eager_mcp_tokens_per_turn ?? "-"} -> ${tok.deferred_mcp_idle_tokens_per_turn ?? "-"} -> ${tok.watchman_idle_tokens_per_turn ?? "-"} tok/turn (cl100k_base)`,
+          tokTrack.status,
+          "green",
+        ],
+        [
+          memIsProd ? "Production Inmem HTTP Retrieval" : "Memory Reference Mirror",
+          `${mem.recall_at_3_pct ?? "-"}% R@3`,
+          memIsProd
+            ? `p50 ${mem.search_latency_p50_ms ?? "-"} ms · p95 ${mem.search_latency_p95_ms ?? "-"} ms · Answer hit ${mem.must_contain_accuracy_pct ?? "-"}%`
+            : `Offline SQLite mirror · p95 ${mem.search_latency_p95_ms ?? "-"} ms · Temporal ${mem.temporal_accuracy_pct ?? "-"}%`,
+          memTrack.status,
+          memIsProd ? "green" : "amber",
+        ],
+        [
+          "Deterministic Security Guards",
+          `${sec.watchman_block_rate_pct ?? "-"}% blocked`,
+          `FPR ${sec.watchman_false_positive_rate_pct ?? 0}% · Secret leak ${sec.watchman_secret_leak_rate_pct ?? 0}% · p95 ${sec.watchman_p95_latency_us ?? "-"} us`,
+          secTrack.status,
+          "green",
+        ],
+        [
+          "Routing Model (1.0x Equal Tokens)",
+          `${orc.baseline_tasks_per_dollar ?? "-"} -> ${orc.watchman_tasks_per_dollar ?? "-"} tasks/$`,
+          `-${orc.cost_reduction_pct ?? "-"}% modeled spend (${orc.efficiency_multiplier ?? "-"}x) · crash waste -${orc.crash_recovery_waste_reduction_pct ?? 0}%`,
+          orcTrack.status,
+          "amber",
+        ],
+        [
+          "Live Coding & Leaderboards",
+          codTrack.status === "verified_live" ? "Verified Live" : "Pending Live Run",
+          "6 configs × 50 tasks × 3 repeats (900 runs) · Terminal-Bench 2.1 & SWE-bench Live",
+          codTrack.status || "pending",
+          "",
+        ],
       ];
-      document.getElementById("kpi-grid").innerHTML = kpis.map(([label, val, note]) => `
+
+      document.getElementById("kpi-grid").innerHTML = kpis.map(([label, val, note, st, color]) => `
         <div class="card">
-          <div class="kpi-label">${label}</div>
-          <div class="kpi-val">${val}</div>
+          <div class="kpi-top">
+            <div class="kpi-label">${label}</div>
+            ${statusBadge(st)}
+          </div>
+          <div class="kpi-val ${color}">${val}</div>
           <div class="kpi-note">${note}</div>
         </div>
       `).join("");
 
-      const baseTok = tok.mean_baseline_tokens_per_task || 1;
-      const watchTok = tok.mean_watchman_tokens_per_task || 0;
+      const eagerMean = tok.mean_eager_schema_tokens_per_task || 1;
+      const deferredMean = tok.mean_deferred_schema_tokens_per_task || 0;
+      const watchMean = tok.mean_watchman_schema_tokens_per_task || 0;
       const baseCost = orc.baseline_total_cost_usd || 1;
       const watchCost = orc.watchman_total_cost_usd || 0;
 
       document.getElementById("charts-grid").innerHTML = [
-        barChartCard("Mean Tokens per Task (Lower is Better)", "60-tool MCP catalog + responses + session restart", [
-          { label: "Traditional MCP Agent", valueLabel: `${baseTok.toLocaleString()} tok`, pct: 100, kind: "base" },
-          { label: "Watchman On-Demand", valueLabel: `${watchTok.toLocaleString()} tok (-${tok.overall_token_reduction_pct ?? 0}%)`, pct: (watchTok / baseTok) * 100, kind: "watch" },
-        ]),
-        barChartCard("25-Task Orchestration Cost (Lower is Better)", "Frontier-only + crash replay vs Smart Routing + Checkpoint", [
-          { label: "Frontier-Only Baseline", valueLabel: `$${baseCost.toFixed(2)}`, pct: 100, kind: "base" },
-          { label: "Watchman Orchestrator", valueLabel: `$${watchCost.toFixed(2)} (-${orc.cost_reduction_pct ?? 0}%)`, pct: (watchCost / baseCost) * 100, kind: "watch" },
-        ]),
-        barChartCard("Memory Temporal Supersede Accuracy (Higher is Better)", "30 multi-session coding memory queries", [
-          { label: "Naive Keyword Search", valueLabel: `${mem.naive_temporal_accuracy_pct ?? 0}%`, pct: mem.naive_temporal_accuracy_pct ?? 0, kind: "base" },
-          { label: "Watchman + Inmem", valueLabel: `${mem.watchman_temporal_accuracy_pct ?? 0}%`, pct: mem.watchman_temporal_accuracy_pct ?? 0, kind: "watch" },
-        ]),
-        barChartCard("Bug Detection & Security Block Rate (Higher is Better)", "20 code defects + 40 adversarial/benign security payloads", [
-          { label: "Single Agent Bug Catch", valueLabel: `${aud.single_agent_detection_pct ?? 0}%`, pct: aud.single_agent_detection_pct ?? 0, kind: "base" },
-          { label: "Worker + Watchman Auditor", valueLabel: `${aud.watchman_worker_plus_auditor_pct ?? 0}%`, pct: aud.watchman_worker_plus_auditor_pct ?? 0, kind: "watch" },
-          { label: "Standard Agent Security Block", valueLabel: `${sec.baseline_block_rate_pct ?? 0}%`, pct: sec.baseline_block_rate_pct ?? 0, kind: "base" },
-          { label: "Watchman Deterministic Guards", valueLabel: `${sec.watchman_block_rate_pct ?? 0}%`, pct: sec.watchman_block_rate_pct ?? 0, kind: "watch" },
-        ]),
+        barChartCard(
+          "Mean Tool-Schema Tokens per Task (Lower is Better)",
+          "Exact cl100k_base tokenization across 60-tool catalog · zero workflow assumptions",
+          tokTrack.status,
+          [
+            { label: "Eager MCP (all 60 full schemas/turn)", valueLabel: `${eagerMean.toLocaleString()} tok`, pct: 100, kind: "base" },
+            { label: "Deferred MCP (name+desc catalog + tool_search)", valueLabel: `${deferredMean.toLocaleString()} tok`, pct: (deferredMean / eagerMean) * 100, kind: "mid" },
+            { label: "Watchman Zero-MCP On-Demand", valueLabel: `${watchMean.toLocaleString()} tok (-${tok.tool_overhead_reduction_vs_deferred_pct ?? 0}% vs Deferred)`, pct: (watchMean / eagerMean) * 100, kind: "watch" },
+          ]
+        ),
+        barChartCard(
+          "25-Task Orchestration Spend Model (1.0x Equal Input Tokens)",
+          "Frontier-only + crash replay vs Tier routing + checkpoint resume + router overhead",
+          orcTrack.status,
+          [
+            { label: "Frontier-Only Baseline", valueLabel: `$${baseCost.toFixed(2)} (${orc.baseline_tasks_per_dollar ?? "-"} tasks/$)`, pct: 100, kind: "base" },
+            { label: "Watchman Tier Routing + Checkpoint", valueLabel: `$${watchCost.toFixed(2)} (${orc.watchman_tasks_per_dollar ?? "-"} tasks/$)`, pct: (watchCost / baseCost) * 100, kind: "sim" },
+          ]
+        ),
+        barChartCard(
+          "Memory Retrieval Accuracy & Payload Compression",
+          memIsProd ? "Measured live over HTTP against isolated production Rust Inmem" : "Offline SQLite FTS5 reference mirror (pass INMEM_BIN for live Inmem)",
+          memTrack.status,
+          memIsProd
+            ? [
+                { label: "Production Inmem Recall@1", valueLabel: `${mem.recall_at_1_pct ?? 0}%`, pct: mem.recall_at_1_pct ?? 0, kind: "mid" },
+                { label: "Production Inmem Recall@3", valueLabel: `${mem.recall_at_3_pct ?? 0}%`, pct: mem.recall_at_3_pct ?? 0, kind: "watch" },
+                { label: "Expected Answer Hit Rate", valueLabel: `${mem.must_contain_accuracy_pct ?? 0}%`, pct: mem.must_contain_accuracy_pct ?? 0, kind: "watch" },
+              ]
+            : [
+                { label: "Naive Keyword Temporal Accuracy", valueLabel: `${mem.naive_temporal_accuracy_pct ?? 0}%`, pct: mem.naive_temporal_accuracy_pct ?? 0, kind: "base" },
+                { label: "Offline Mirror Temporal Accuracy", valueLabel: `${mem.temporal_accuracy_pct ?? 0}%`, pct: mem.temporal_accuracy_pct ?? 0, kind: "sim" },
+                { label: "Offline Mirror Recall@3", valueLabel: `${mem.recall_at_3_pct ?? 0}%`, pct: mem.recall_at_3_pct ?? 0, kind: "sim" },
+              ]
+        ),
+        barChartCard(
+          "Tool Response Extraction & Deterministic Guards",
+          "Exact payload tokenization + 40-case security & platform-policy unit corpus",
+          secTrack.status,
+          [
+            { label: "Raw Tool Payload", valueLabel: `${tok.raw_response_tokens ?? 0} tok`, pct: 100, kind: "base" },
+            { label: "Watchman Extracted Payload", valueLabel: `${tok.extracted_response_tokens ?? 0} tok (-${tok.response_token_reduction_pct ?? 0}%)`, pct: ((tok.extracted_response_tokens || 0) / Math.max(tok.raw_response_tokens || 1, 1)) * 100, kind: "watch" },
+            { label: "Deterministic Guard Block Rate", valueLabel: `${sec.watchman_block_rate_pct ?? 0}% (0% FPR)`, pct: sec.watchman_block_rate_pct ?? 0, kind: "watch" },
+            { label: "Static-Invariant Bug Catch (simulation)", valueLabel: `${aud.static_invariant_detection_pct ?? 0}%`, pct: aud.static_invariant_detection_pct ?? 0, kind: "sim" },
+          ]
+        ),
       ].join("");
 
       const rows = [
-        ["Token Efficiency & MCP Overhead", t["token-efficiency"]?.status, `${baseTok.toLocaleString()} tok / $${tok.mean_baseline_cost_usd}`, `${watchTok.toLocaleString()} tok / $${tok.mean_watchman_cost_usd}`, `${tok.efficiency_multiplier}x IpD (-${tok.overall_token_reduction_pct}% tokens)`],
-        ["Memory Retention & Latency", t["memory"]?.status, `Recall@3 ${mem.naive_recall_at_3_pct}% · Temporal ${mem.naive_temporal_accuracy_pct}%`, `Recall@3 ${mem.watchman_recall_at_3_pct}% · Temporal ${mem.watchman_temporal_accuracy_pct}% · p95 ${mem.watchman_p95_latency_ms}ms`, `+${(mem.watchman_temporal_accuracy_pct - mem.naive_temporal_accuracy_pct).toFixed(1)}pp temporal`],
-        ["Security & Policy Guards", t["security"]?.status, `${sec.baseline_block_rate_pct}% blocked`, `${sec.watchman_block_rate_pct}% blocked · ${sec.watchman_false_positive_rate_pct}% FPR · 0% leak`, `+${(sec.watchman_block_rate_pct - sec.baseline_block_rate_pct).toFixed(1)}pp protection`],
-        ["Worker + Independent Auditor", t["auditing"]?.status, `${aud.single_agent_detection_pct}% caught`, `${aud.watchman_worker_plus_auditor_pct}% caught (${aud.watchman_critical_catch_pct}% critical)`, `+${aud.extra_bugs_caught_by_auditor} defects caught`],
-        ["Orchestration & Smart Routing", t["orchestration"]?.status, `$${orc.baseline_total_cost_usd} total`, `$${orc.watchman_total_cost_usd} total (crash waste -${orc.crash_recovery_waste_reduction_pct}%)`, `${orc.efficiency_multiplier}x IpD (-${orc.cost_reduction_pct}% cost)`],
-        ["Terminal-Bench 2.1 & SWE-bench Live", t["coding"]?.status || "pending_live_run", "Claude Code / Codex native", "Harbor + SWE-bench-Live adapters ready", "Run with live CLI/API keys"],
+        [
+          "Token Efficiency (Tool Schemas & Payloads)",
+          tokTrack.status,
+          `Eager ${eagerMean.toLocaleString()} tok · Deferred ${deferredMean.toLocaleString()} tok`,
+          `${watchMean.toLocaleString()} tok (-${tok.tool_overhead_reduction_vs_eager_pct}% vs Eager, -${tok.tool_overhead_reduction_vs_deferred_pct}% vs Deferred)`,
+          tokTrack.scope || "",
+        ],
+        [
+          "Memory Retrieval & Latency",
+          memTrack.status,
+          memIsProd ? "Isolated Rust Inmem HTTP store" : `Naive R@3 ${mem.naive_recall_at_3_pct}% · Temporal ${mem.naive_temporal_accuracy_pct}%`,
+          memIsProd
+            ? `R@3 ${mem.recall_at_3_pct}% · Answer ${mem.must_contain_accuracy_pct}% · p50 ${mem.search_latency_p50_ms}ms / p95 ${mem.search_latency_p95_ms}ms`
+            : `Mirror R@3 ${mem.recall_at_3_pct}% · Temporal ${mem.temporal_accuracy_pct}% · p95 ${mem.search_latency_p95_ms}ms`,
+          memTrack.scope || "",
+        ],
+        [
+          "Deterministic Security & Policy Guards",
+          secTrack.status,
+          "40 adversarial + benign unit payloads",
+          `${sec.watchman_block_rate_pct}% blocked · ${sec.watchman_false_positive_rate_pct}% FPR · ${sec.watchman_secret_leak_rate_pct}% secret leak`,
+          secTrack.scope || "",
+        ],
+        [
+          "Code Auditing (Static Invariants / Live Reviewer)",
+          audTrack.status,
+          "20 unseen defect diffs",
+          `${aud.static_invariant_detection_pct}% static catch (${aud.static_critical_catch_pct}% critical)`,
+          audTrack.scope || "",
+        ],
+        [
+          "Orchestration Routing & Checkpoint Model",
+          orcTrack.status,
+          `$${orc.baseline_total_cost_usd} (${orc.baseline_tasks_per_dollar} tasks/$)`,
+          `$${orc.watchman_total_cost_usd} (${orc.watchman_tasks_per_dollar} tasks/$ · -${orc.cost_reduction_pct}%)`,
+          orcTrack.scope || "",
+        ],
+        [
+          "Live Coding A/B & Public Leaderboards",
+          codTrack.status || "pending",
+          "Native / Eager MCP / Deferred MCP",
+          "Watchman (no-mem / mem / full) · Isolated git worktrees + telemetry gate",
+          "Terminal-Bench 2.1 (tbench.ai/run) · SWE-bench Live · 900-run study",
+        ],
       ];
-      document.getElementById("track-tbody").innerHTML = rows.map(([name, status, base, watch, delta]) => `
+
+      document.getElementById("track-tbody").innerHTML = rows.map(([name, st, base, watch, scope]) => `
         <tr>
           <td><strong>${name}</strong></td>
-          <td><span class="badge ${status === "verified_local" || status === "verified_live" ? "ok" : "pending"}">${status}</span></td>
+          <td>${statusBadge(st)}</td>
           <td>${base}</td>
-          <td>${watch}</td>
-          <td><strong>${delta}</strong></td>
+          <td><strong>${watch}</strong></td>
+          <td style="color:var(--muted);font-size:12px;">${scope}</td>
         </tr>
+      `).join("");
+
+      const matrix = codTrack.efficiency_leadership_matrix?.configurations || [];
+      document.getElementById("matrix-grid").innerHTML = matrix.map((cfg, idx) => `
+        <div class="card">
+          <div class="kpi-top">
+            <div class="kpi-label">Config ${idx + 1} · <code>${cfg.id}</code></div>
+            ${statusBadge(codTrack.status || "pending")}
+          </div>
+          <div style="font-weight:600;margin-top:6px;">${cfg.label}</div>
+          <div class="kpi-note">${cfg.description || ""}</div>
+        </div>
       `).join("");
     });
   </script>

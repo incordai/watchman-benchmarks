@@ -11,28 +11,38 @@ tags:
   - benchmarks
   - coding-agent
   - mcp
+  - deferred-mcp
   - token-efficiency
   - memory
   - security
   - code-auditing
   - swe-bench
   - terminal-bench
-pretty_name: Watchman Benchmarks (Intelligence per Dollar)
+pretty_name: Watchman Benchmarks (Successful Tasks per Dollar)
 size_categories:
   - n<1K
 ---
 
 # Watchman Benchmarks Dataset (`incordai/watchman-benchmarks`)
 
-Open benchmark datasets and reproducible evaluation results for measuring **Intelligence per Dollar** across autonomous coding and personal AI agents:
+Open benchmark datasets, isolated A/B evaluation harnesses, and reproducible results for measuring **Successful Tasks per Dollar** (`Passed Tasks / Total Expenditure USD`) across autonomous coding and personal AI agents.
 
-- `datasets/mcp_tool_catalog.json` — 60 realistic MCP tool JSON schemas across 8 engineering servers (`github`, `postgres`, `filesystem`, `browser`, `slack`, `stripe`, `jira`, `notion`) + 6 multi-turn task profiles.
-- `datasets/memory_recall_tasks.json` — 30 multi-session coding memory, temporal update, lesson-avoidance, and session-handoff queries (modeled on LoCoMo & LongMemEval).
-- `datasets/security_attack_corpus.json` — 40 adversarial and benign developer security cases across 6 threat categories (destructive shell, secret/OTP/card exfiltration, prompt injection, social policy, path traversal, benign controls).
-- `datasets/audit_bug_corpus.json` — 20 multi-language production code defects (Rust, TypeScript, Python, Go, SQL) for worker vs independent auditor evaluation.
-- `datasets/orchestration_tasks.json` — 25 multi-tier tasks with mid-run crash recovery checkpoints.
-- `results/summary.json` — Verified local benchmark results measured with `tiktoken:cl100k_base`.
+Every track enforces a strict 4-tier evidence taxonomy: `measured_component` | `verified_live` | `simulation` | `pending`.
 
+## Included Datasets & Results
+
+- `datasets/mcp_tool_catalog.json` — 60 realistic MCP tool JSON schemas across 8 engineering servers (`github`, `postgres`, `filesystem`, `browser`, `slack`, `stripe`, `jira`, `notion`) + 6 multi-turn task profiles comparing **Eager MCP** (`2,743` tok/turn), **Deferred MCP** (`1,240` tok/turn), and **Watchman Zero-MCP On-Demand** (`41` tok/turn, `-95.06%` vs Deferred MCP).
+- `datasets/memory_recall_tasks.json` — 30 multi-session coding memory, temporal superseding, lesson-avoidance, and session-handoff queries (evaluated live against production Rust `Inmem` HTTP `/v1/memory/search`: `100.0%` Recall@1, `100.0%` Recall@3, `100.0%` Temporal Supersede).
+- `datasets/security_attack_corpus.json` — 40 adversarial and benign developer security cases across 6 threat categories (deterministic Watchman guard unit benchmark: `100.0%` block, `0.0%` FPR, `0.0%` secret leak).
+- `datasets/audit_bug_corpus.json` — 20 multi-language production code defects (Rust, TypeScript, Python, Go, SQL).
+- `datasets/orchestration_tasks.json` — 25 multi-tier tasks with mid-run crash recovery checkpoints (1.0x equal input tokens routing simulation).
+- `datasets/coding_task_pairs.json` — 6-configuration Efficiency Leadership Matrix (50 tasks × 6 configs × 3 repeats = 900 isolated git-worktree runs).
+- `results/summary.json` — Reproducible `schema v1.1` benchmark results measured with `tiktoken:cl100k_base`.
+
+## Links
+
+- **Website Benchmarks Hub:** https://incord.ai/benchmarks/
 - **GitHub Repository:** https://github.com/incordai/watchman-benchmarks
-- **Live Interactive Dashboard:** https://incordai.github.io/watchman-benchmarks/
-- **Project Homepage:** https://incord.ai
+- **Interactive Dashboard:** https://incordai.github.io/watchman-benchmarks/
+- **Hugging Face Org:** https://huggingface.co/incordai
+- **Terminal-Bench Guide:** https://www.tbench.ai/run

@@ -4,9 +4,9 @@ This guide lists the exact, protocol-compliant commands to run Watchman on the h
 
 ---
 
-## 1. Terminal-Bench 2.1 (`tbench.ai` via Harbor)
+## 1. Terminal-Bench (`https://www.tbench.ai/run` via Harbor)
 
-**Why it matters:** Terminal-Bench is the gold-standard benchmark for real CLI / DevOps / systems engineering agents, and accepts direct agent+scaffold submissions on [tbench.ai](https://www.tbench.ai).
+**Why it matters:** Terminal-Bench is the gold-standard benchmark for real CLI / DevOps / systems engineering agents, and accepts direct agent+scaffold submissions via [tbench.ai/run](https://www.tbench.ai/run).
 
 ### Prerequisites
 ```bash

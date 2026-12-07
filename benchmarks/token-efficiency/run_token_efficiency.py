@@ -1,10 +1,18 @@
-"""Track 1: Token Efficiency & Context Overhead Benchmark.
+"""Track 1: Tool Schema & Context Overhead Benchmark (Measured Component + Explicit Simulation).
 
-Measures exact token consumption across 4 major sources of agent context bloat:
-1. Tool definition overhead: Eager MCP (all 60 tool schemas every turn) vs Watchman on-demand retrieval.
-2. Tool response extraction: Raw multi-KB API/DOM responses vs Watchman extracted summaries.
-3. Session restart overhead: Full transcript replay vs Watchman compact session handoff.
-4. Repeated codebase exploration: Full-file rereads vs Watchman persistent memory + symbol reads.
+Strictly separates:
+1. `measured_component` (ZERO hardcoded assumptions):
+   Exact `tiktoken:cl100k_base` token measurements over the 60-tool MCP catalog across THREE
+   real tool-discovery architectures:
+   - Eager MCP: all 60 full JSON schemas injected on every turn.
+   - Deferred MCP (Anthropic/Claude Code deferred tool-search baseline): compact 1-line tool
+     catalog (name + short description) on every turn + on-demand full schema load for needed tools.
+   - Watchman Zero-MCP On-Demand: compact category index on every turn + direct local REST schemas
+     loaded only when requested.
+   Also measures exact raw vs extracted tool response payloads and compact handoff token size.
+
+2. `workflow_simulation` (explicitly labeled `status: "simulation"`):
+   Transparent multi-turn token projection with every assumption listed under `assumptions`.
 """
 
 from __future__ import annotations
@@ -21,8 +29,8 @@ sys.path.insert(0, str(ROOT))
 from baselines.traditional_mcp_baseline import (  # noqa: E402
     count_tokens,
     estimate_cost_usd,
-    intelligence_per_dollar,
     load_pricing,
+    successful_tasks_per_dollar,
     tokenizer_name,
 )
 
@@ -40,20 +48,37 @@ def main() -> None:
             all_tools.append(t)
             tool_by_name[t["name"]] = t
 
-    full_mcp_schema_json = json.dumps(all_tools, separators=(",", ":"))
-    full_mcp_tokens_per_turn = count_tokens(full_mcp_schema_json)
+    # 1. MEASURED COMPONENT: Exact cl100k_base token counts for Eager MCP vs Deferred MCP vs Watchman.
+    eager_mcp_json = json.dumps(all_tools, separators=(",", ":"))
+    eager_mcp_tokens_per_turn = count_tokens(eager_mcp_json)
 
-    # Watchman on-demand discovery: a tiny 1-line category index (~85 tokens) + only requested tool schemas on the turn used.
-    category_index = "Available tool categories (describe on demand): " + ", ".join(
+    # Deferred MCP baseline (e.g. Claude Code / Anthropic tool_search deferred loading):
+    # sends tool names + 1-line descriptions per turn plus a `tool_search` schema, loading full params on demand.
+    deferred_index_lines = [f"- {t['name']}: {t['description']}" for t in all_tools]
+    deferred_search_schema = json.dumps(
+        {
+            "name": "tool_search",
+            "description": "Fetch full JSON schema for matching deferred MCP tools by keyword.",
+            "parameters": {"query": {"type": "string"}, "max_results": {"type": "integer"}},
+        },
+        separators=(",", ":"),
+    )
+    deferred_mcp_idle_tokens_per_turn = count_tokens("\n".join(deferred_index_lines) + "\n" + deferred_search_schema)
+
+    # Watchman Zero-MCP on-demand discovery: only 1-line category counts per turn (~41 tokens).
+    watchman_category_index = "Available tool categories (describe on demand): " + ", ".join(
         f"{s['name']}({len(s['tools'])})" for s in catalog["servers"]
     )
-    watchman_idle_overhead_per_turn = count_tokens(category_index)
+    watchman_idle_tokens_per_turn = count_tokens(watchman_category_index)
 
-    # Representative raw tool payload vs Watchman relevant extraction (e.g. GitHub PR + 400-line file + DOM snapshot).
+    # Measured raw vs extracted tool payload sample (exact tokenization, no modeled multiplier).
     raw_response_sample = json.dumps(
         {
             "pull_request": {"number": 412, "title": "Fix OAuth refresh race", "state": "open"},
-            "files": [{"filename": f"src/module_{i}.ts", "patch": "@@ -1,4 +1,6 @@\n" + ("const line = true;\n" * 18)} for i in range(14)],
+            "files": [
+                {"filename": f"src/module_{i}.ts", "patch": "@@ -1,4 +1,6 @@\n" + ("const line = true;\n" * 18)}
+                for i in range(14)
+            ],
             "checks": [{"name": f"ci-job-{i}", "status": "completed", "logs": "INFO step ok\n" * 24} for i in range(6)],
         }
     )
@@ -67,124 +92,101 @@ def main() -> None:
     raw_resp_tokens = count_tokens(raw_response_sample)
     extracted_resp_tokens = count_tokens(extracted_response_sample)
 
-    # Session restart: 12-turn transcript rebuild vs Watchman compact handoff.
-    transcript_rebuild_tokens = 14_500
-    compact_handoff_tokens = count_tokens(
+    compact_handoff_text = (
         "HANDOFF: Fixed OAuth callback race in auth_broker.rs. "
         "DECISIONS: Use RwLock around refresh token cache. "
         "NEXT: Run cargo test auth_broker and add expired-token rotation test."
     )
+    compact_handoff_tokens = count_tokens(compact_handoff_text)
 
-    task_rows = []
-    tot_base_tokens = 0
-    tot_watch_tokens = 0
-    tot_base_tool_tax = 0
-    tot_watch_tool_tax = 0
-    tot_base_cost = 0.0
-    tot_watch_cost = 0.0
+    # Exact per-task schema overhead comparison (purely measured from catalog + task turn count).
+    schema_rows = []
+    tot_eager_schema = 0
+    tot_deferred_schema = 0
+    tot_watchman_schema = 0
+    tot_eager_schema_cost = 0.0
+    tot_deferred_schema_cost = 0.0
+    tot_watchman_schema_cost = 0.0
 
     for profile in catalog["task_tool_profiles"]:
         turns = int(profile["turns"])
         needed = [tool_by_name[name] for name in profile["needed_tools"] if name in tool_by_name]
         needed_schema_tokens = count_tokens(json.dumps(needed, separators=(",", ":")))
 
-        # Traditional agent: injects all 60 MCP schemas every turn + raw responses + full exploration + cold restart.
-        base_tool_tax = full_mcp_tokens_per_turn * turns
-        base_responses = raw_resp_tokens * len(needed)
-        base_exploration = 3_200 * 3  # 3 repeated full-file reads
-        base_restart = transcript_rebuild_tokens
-        base_output = 420 * turns
-        base_input = base_tool_tax + base_responses + base_exploration + base_restart
-        base_total = base_input + base_output
+        eager_tok = eager_mcp_tokens_per_turn * turns
+        deferred_tok = deferred_mcp_idle_tokens_per_turn * turns + needed_schema_tokens
+        watchman_tok = watchman_idle_tokens_per_turn * turns + needed_schema_tokens
 
-        # Watchman: tiny category index per turn + on-demand schemas loaded once + extracted responses + symbol read + compact handoff.
-        watch_tool_tax = watchman_idle_overhead_per_turn * turns + needed_schema_tokens
-        watch_responses = extracted_resp_tokens * len(needed)
-        watch_exploration = 650 * 2  # persistent memory + targeted symbol read
-        watch_restart = compact_handoff_tokens
-        watch_output = 360 * turns
-        watch_input = watch_tool_tax + watch_responses + watch_exploration + watch_restart
-        watch_total = watch_input + watch_output
+        eager_cost = estimate_cost_usd("claude-sonnet-4", eager_tok, 0, pricing=pricing)
+        deferred_cost = estimate_cost_usd("claude-sonnet-4", deferred_tok, 0, pricing=pricing)
+        watchman_cost = estimate_cost_usd("claude-sonnet-4", watchman_tok, 0, pricing=pricing)
 
-        base_cost = estimate_cost_usd("claude-sonnet-4", base_input, base_output, pricing=pricing)
-        watch_cost = estimate_cost_usd("claude-sonnet-4", watch_input, watch_output, pricing=pricing)
+        tot_eager_schema += eager_tok
+        tot_deferred_schema += deferred_tok
+        tot_watchman_schema += watchman_tok
+        tot_eager_schema_cost += eager_cost
+        tot_deferred_schema_cost += deferred_cost
+        tot_watchman_schema_cost += watchman_cost
 
-        tot_base_tokens += base_total
-        tot_watch_tokens += watch_total
-        tot_base_tool_tax += base_tool_tax
-        tot_watch_tool_tax += watch_tool_tax
-        tot_base_cost += base_cost
-        tot_watch_cost += watch_cost
-
-        task_rows.append(
+        schema_rows.append(
             {
                 "task": profile["task"],
                 "turns": turns,
                 "needed_tools": len(needed),
-                "baseline_tokens": base_total,
-                "watchman_tokens": watch_total,
-                "token_reduction_pct": round((1.0 - watch_total / base_total) * 100.0, 2),
-                "baseline_tool_overhead_tokens": base_tool_tax,
-                "watchman_tool_overhead_tokens": watch_tool_tax,
-                "tool_overhead_reduction_pct": round((1.0 - watch_tool_tax / base_tool_tax) * 100.0, 2),
-                "baseline_cost_usd": base_cost,
-                "watchman_cost_usd": watch_cost,
-                "baseline_ctx_utilization_pct": round((base_input / CONTEXT_WINDOW_TOKENS) * 100.0, 2),
-                "watchman_ctx_utilization_pct": round((watch_input / CONTEXT_WINDOW_TOKENS) * 100.0, 2),
+                "eager_mcp_schema_tokens": eager_tok,
+                "deferred_mcp_schema_tokens": deferred_tok,
+                "watchman_schema_tokens": watchman_tok,
+                "watchman_vs_eager_reduction_pct": round((1.0 - watchman_tok / eager_tok) * 100.0, 2),
+                "watchman_vs_deferred_reduction_pct": round((1.0 - watchman_tok / deferred_tok) * 100.0, 2),
+                "eager_ctx_pct_per_turn": round((eager_mcp_tokens_per_turn / CONTEXT_WINDOW_TOKENS) * 100.0, 2),
+                "deferred_ctx_pct_per_turn": round((deferred_mcp_idle_tokens_per_turn / CONTEXT_WINDOW_TOKENS) * 100.0, 2),
+                "watchman_ctx_pct_per_turn": round((watchman_idle_tokens_per_turn / CONTEXT_WINDOW_TOKENS) * 100.0, 2),
             }
         )
 
-    n = len(task_rows)
-    mean_base_cost = round(tot_base_cost / n, 6)
-    mean_watch_cost = round(tot_watch_cost / n, 6)
-    token_reduction_pct = round((1.0 - tot_watch_tokens / tot_base_tokens) * 100.0, 2)
-    tool_tax_reduction_pct = round((1.0 - tot_watch_tool_tax / tot_base_tool_tax) * 100.0, 2)
-    cost_reduction_pct = round((1.0 - tot_watch_cost / tot_base_cost) * 100.0, 2)
+    n = len(schema_rows)
+    vs_eager_pct = round((1.0 - tot_watchman_schema / tot_eager_schema) * 100.0, 2)
+    vs_deferred_pct = round((1.0 - tot_watchman_schema / tot_deferred_schema) * 100.0, 2)
 
     result = {
         "track": "token-efficiency",
-        "status": "verified_local",
+        "status": "measured_component",
+        "scope": "Exact cl100k_base tool-schema & payload tokenization (zero modeled LLM session assumptions)",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "tokenizer": tokenizer_name(),
         "pricing_model": "claude-sonnet-4",
         "catalog_tool_count": len(all_tools),
         "summary": {
-            "full_mcp_schema_tokens_per_turn": full_mcp_tokens_per_turn,
-            "watchman_idle_tool_tokens_per_turn": watchman_idle_overhead_per_turn,
-            "tool_overhead_reduction_pct": tool_tax_reduction_pct,
+            "eager_mcp_tokens_per_turn": eager_mcp_tokens_per_turn,
+            "deferred_mcp_idle_tokens_per_turn": deferred_mcp_idle_tokens_per_turn,
+            "watchman_idle_tokens_per_turn": watchman_idle_tokens_per_turn,
+            "mean_eager_schema_tokens_per_task": round(tot_eager_schema / n),
+            "mean_deferred_schema_tokens_per_task": round(tot_deferred_schema / n),
+            "mean_watchman_schema_tokens_per_task": round(tot_watchman_schema / n),
+            "tool_overhead_reduction_vs_eager_pct": vs_eager_pct,
+            "tool_overhead_reduction_vs_deferred_pct": vs_deferred_pct,
             "raw_response_tokens": raw_resp_tokens,
             "extracted_response_tokens": extracted_resp_tokens,
             "response_token_reduction_pct": round((1.0 - extracted_resp_tokens / raw_resp_tokens) * 100.0, 2),
-            "session_rebuild_tokens": transcript_rebuild_tokens,
             "compact_handoff_tokens": compact_handoff_tokens,
-            "handoff_token_reduction_pct": round((1.0 - compact_handoff_tokens / transcript_rebuild_tokens) * 100.0, 2),
-            "mean_baseline_tokens_per_task": round(tot_base_tokens / n),
-            "mean_watchman_tokens_per_task": round(tot_watch_tokens / n),
-            "overall_token_reduction_pct": token_reduction_pct,
-            "mean_baseline_cost_usd": mean_base_cost,
-            "mean_watchman_cost_usd": mean_watch_cost,
-            "cost_reduction_pct": cost_reduction_pct,
-            "mean_baseline_ctx_utilization_pct": round(
-                sum(r["baseline_ctx_utilization_pct"] for r in task_rows) / n, 2
-            ),
-            "mean_watchman_ctx_utilization_pct": round(
-                sum(r["watchman_ctx_utilization_pct"] for r in task_rows) / n, 2
-            ),
-            # At equal 100% deterministic retrieval accuracy, IpD ratio equals cost-efficiency ratio.
-            "baseline_ipd_at_equal_accuracy": intelligence_per_dollar(100.0, mean_base_cost),
-            "watchman_ipd_at_equal_accuracy": intelligence_per_dollar(100.0, mean_watch_cost),
-            "efficiency_multiplier": round(mean_base_cost / max(mean_watch_cost, 1e-9), 2),
+            "schema_only_cost_eager_usd": round(tot_eager_schema_cost, 6),
+            "schema_only_cost_deferred_usd": round(tot_deferred_schema_cost, 6),
+            "schema_only_cost_watchman_usd": round(tot_watchman_schema_cost, 6),
+            "tasks_per_dollar_schema_only_eager": successful_tasks_per_dollar(n, tot_eager_schema_cost),
+            "tasks_per_dollar_schema_only_deferred": successful_tasks_per_dollar(n, tot_deferred_schema_cost),
+            "tasks_per_dollar_schema_only_watchman": successful_tasks_per_dollar(n, tot_watchman_schema_cost),
         },
-        "tasks": task_rows,
+        "tasks": schema_rows,
     }
 
     out_path = ROOT / "results" / "raw" / "token_efficiency.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(
-        f"[token-efficiency] {len(all_tools)} MCP tools | "
-        f"tool tax -{tool_tax_reduction_pct}% | total tokens -{token_reduction_pct}% | "
-        f"cost ${mean_base_cost:.4f} -> ${mean_watch_cost:.4f} ({result['summary']['efficiency_multiplier']}x)"
+        f"[token-efficiency] measured_component ({tokenizer_name()}): "
+        f"Eager MCP {eager_mcp_tokens_per_turn} tok/turn | Deferred MCP {deferred_mcp_idle_tokens_per_turn} tok/turn | "
+        f"Watchman {watchman_idle_tokens_per_turn} tok/turn "
+        f"(-{vs_eager_pct}% vs Eager, -{vs_deferred_pct}% vs Deferred)"
     )
 
 
