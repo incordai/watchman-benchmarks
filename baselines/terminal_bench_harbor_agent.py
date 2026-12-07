@@ -555,9 +555,10 @@ if HARBOR_AVAILABLE:
                 "parsed_cleanly": True,
             }
             if self._enable_auditor:
-                auditor_prompt = WATCHMAN_AUDITOR_PROMPT_TEMPLATE.format(
-                    instruction=instruction,
-                    worker_summary=(p1_tel.final_message or "(no summary emitted)")[:2500],
+                auditor_prompt = (
+                    WATCHMAN_AUDITOR_PROMPT_TEMPLATE
+                    .replace("{instruction}", instruction)
+                    .replace("{worker_summary}", (p1_tel.final_message or "(no summary emitted)")[:2500])
                 )
                 p2_tel = await self._run_isolated_codex_phase(
                     environment=environment,
@@ -596,15 +597,19 @@ if HARBOR_AVAILABLE:
                     else ["Audit returned FAIL without itemized requirements."]
                 )
                 edges = verdict.get("edge_cases_missing") or ["Stress-test all boundary and negative cases."]
-                remediation_prompt = WATCHMAN_REMEDIATION_PROMPT_TEMPLATE.format(
-                    premature_surrender=bool(self._surrender_hits) or bool(verdict.get("premature_completion")),
-                    thrashing_detected=self._thrashing_detected,
-                    local_validation_passed=bool(verdict.get("local_validation_passed")),
-                    unmet_block="\n".join(f"  - {u}" for u in unmet),
-                    edge_cases_block="\n".join(f"  - {e}" for e in edges),
-                    recommended_strategy=verdict.get("recommended_strategy")
-                    or "Fix every unmet requirement cleanly and verify with independent edge-case tests.",
-                    instruction=instruction,
+                remediation_prompt = (
+                    WATCHMAN_REMEDIATION_PROMPT_TEMPLATE
+                    .replace("{premature_surrender}", str(bool(self._surrender_hits) or bool(verdict.get("premature_completion"))))
+                    .replace("{thrashing_detected}", str(self._thrashing_detected))
+                    .replace("{local_validation_passed}", str(bool(verdict.get("local_validation_passed"))))
+                    .replace("{unmet_block}", "\n".join(f"  - {u}" for u in unmet))
+                    .replace("{edge_cases_block}", "\n".join(f"  - {e}" for e in edges))
+                    .replace(
+                        "{recommended_strategy}",
+                        verdict.get("recommended_strategy")
+                        or "Fix every unmet requirement cleanly and verify with independent edge-case tests.",
+                    )
+                    .replace("{instruction}", instruction)
                 )
                 p3_tel = await self._run_isolated_codex_phase(
                     environment=environment,
