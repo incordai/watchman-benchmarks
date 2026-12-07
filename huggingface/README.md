@@ -39,6 +39,7 @@ Every track enforces a strict 4-tier evidence taxonomy: `measured_component` | `
 - `datasets/orchestration_tasks.json` — 25 multi-tier tasks with mid-run crash recovery checkpoints (1.0x equal input tokens routing simulation; local or cloud Manthan routing + automatic cross-agent/provider fallback so work never stops).
 - `datasets/ecosystem_benchmarks.json` — Full 8-engine Incord benchmark catalog (`Watchman`, `Inmem`, `Inveda`, `Insi`, `Inagent`, `Incode`, `Inbrowse`, `Manthan`) mapped to flagship category baselines.
 - `datasets/coding_task_pairs.json` — 6-configuration Efficiency Leadership Matrix (50 tasks × 6 configs × 3 repeats = 900 isolated git-worktree runs).
+- **Terminal-Bench 4.0 Live Harbor Pilot (`verified_live`, 10 Docker trials):** `WatchmanCodexHarborAgent` (`openai/gpt-6.1-terra`) on 10 CPU-only single-container official `terminal-bench/terminal-bench` 4.0.0 tasks — **10/10 completed, 0 exceptions, 2/10 passed (`20.0%`: `mvcc-lsm-compaction`, `session-window-debug`), `5.17M` input (`96.7%` cached) / `71.6k` output, `$0.7779` total spend (`2.571 tasks/$`)**. Public Harbor Hub job: https://hub.harborframework.com/jobs/f69af243-146e-4c92-8478-7f91e59e361b (Owner: `Incord AI`).
 - `results/summary.json` — Reproducible `schema v1.1` benchmark results measured with `tiktoken:cl100k_base`.
 
 ## Links
@@ -47,4 +48,5 @@ Every track enforces a strict 4-tier evidence taxonomy: `measured_component` | `
 - **GitHub Repository:** https://github.com/incordai/watchman-benchmarks
 - **Interactive Dashboard:** https://incordai.github.io/watchman-benchmarks/
 - **Hugging Face Org:** https://huggingface.co/incordai
-- **Terminal-Bench Guide:** https://www.tbench.ai/run
+- **Harbor Hub Verified 10-Task Job (`Incord AI`):** https://hub.harborframework.com/jobs/f69af243-146e-4c92-8478-7f91e59e361b
+- **Terminal-Bench Dataset & Guide:** https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench/latest/readme & https://www.tbench.ai/run
