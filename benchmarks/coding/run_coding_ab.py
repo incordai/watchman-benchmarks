@@ -173,7 +173,8 @@ def main() -> None:
                 "No live LLM agent execution was triggered; zero synthetic coding scores are fabricated. "
                 "Supply --repo, --baseline-cmd, --watchman-cmd, --verify-cmd, and --prompt to execute "
                 "isolated git-worktree trials with strict provider telemetry validation, or submit via "
-                "Terminal-Bench 2.1 (https://www.tbench.ai/run) and microsoft/SWE-bench-Live."
+                "Terminal-Bench (https://www.tbench.ai/run & https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench/latest/readme) "
+                "and microsoft/SWE-bench-Live."
             ),
             "efficiency_leadership_matrix": manifest["efficiency_leadership_matrix"],
             "public_leaderboards": manifest["public_leaderboards"],

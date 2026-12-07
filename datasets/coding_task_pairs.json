@@ -17,14 +17,17 @@
   },
   "public_leaderboards": [
     {
-      "id": "terminal-bench-2.1",
-      "name": "Terminal-Bench 2.1 (tbench.ai)",
+      "id": "terminal-bench",
+      "name": "Terminal-Bench 4.0 / 4.1 (Harbor Hub & tbench.ai)",
       "run_guide": "https://www.tbench.ai/run",
+      "harbor_hub_readme": "https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench/latest/readme",
       "harness": "harbor-framework/harbor",
-      "dataset": "terminal-bench/terminal-bench-2-1",
+      "dataset": "terminal-bench/terminal-bench",
+      "dataset_4_1": "terminal-bench/terminal-bench@4.1.0",
       "trials_per_task": 5,
       "adapter": "baselines/terminal_bench_harbor_agent.py",
-      "submission_repo": "https://github.com/harbor-framework/terminal-bench"
+      "upload_cmd": "harbor upload \"<job/path>\" --public --org incordai",
+      "submission_repo": "https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench"
     },
     {
       "id": "swe-bench-live",
