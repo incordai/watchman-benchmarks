@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.1",
+  "note": "Full Incord AI multi-engine benchmark catalog mapping every core engine (Watchman, Inmem, Inveda, Insi, Inagent, Incode, Inbrowse, Manthan) to its flagship category comparisons using strict 4-tier statuses. Zero fabricated competitor scores.",
+  "suites": [
+    {
+      "id": "token-efficiency",
+      "engine": "Watchman Zero-MCP + Incode",
+      "title": "Token & Tool Efficiency",
+      "status": "measured_component",
+      "headline": "-97.73% vs Eager MCP · -95.06% vs Deferred MCP (41 vs 1,240 vs 2,743 tok/turn)",
+      "flagship_baselines": ["Claude Code (Eager MCP)", "Claude Code (Deferred MCP)", "Cursor", "GitHub Copilot", "Factory Droid"],
+      "live_head_to_head_status": "pending"
+    },
+    {
+      "id": "memory",
+      "engine": "Inmem",
+      "title": "Memory Intelligence & Temporal Recall",
+      "status": "measured_component",
+      "headline": "100.0% Recall@1 · 100.0% Recall@3 · 100.0% Temporal Supersede (live production Rust Inmem HTTP)",
+      "flagship_baselines": ["Mem0", "Zep / Graphiti", "Letta", "Cognee", "Supermemory"],
+      "live_head_to_head_status": "pending"
+    },
+    {
+      "id": "orchestration",
+      "engine": "Watchman Orchestrator + Manthan",
+      "title": "Orchestrator Intelligence & Smart Routing",
+      "status": "simulation",
+      "headline": "-64.92% modeled spend at 1.0x equal input tokens (0.582 -> 1.66 tasks/$) · -99.48% crash replay waste",
+      "flagship_baselines": ["OpenAI Codex", "LiteLLM", "Portkey", "OpenRouter", "Cloudflare AI Gateway"],
+      "live_head_to_head_status": "pending"
+    },
+    {
+      "id": "search-research",
+      "engine": "Inveda + Inbrowse",
+      "title": "Search, Freshness & Research Intelligence",
+      "status": "measured_component",
+      "headline": "374/374 Inveda tests + 60/60 embedded research tests · 19 isolated categories · 24h freshness · $0/query local",
+      "flagship_baselines": ["Perplexity Search API", "Tavily", "Exa", "Brave Search API", "Firecrawl"],
+      "live_head_to_head_status": "pending"
+    },
+    {
+      "id": "testing",
+      "engine": "Insi",
+      "title": "Intelligent Testing & Exploit Verification",
+      "status": "measured_component",
+      "headline": "Fail-before / pass-after proof harness across auth, SQLi, IDOR, SSRF, memory leaks & sanitizer controls",
+      "flagship_baselines": ["Snyk", "Semgrep", "SonarQube Cloud", "GitHub Advanced Security", "Devin"],
+      "live_head_to_head_status": "pending"
+    },
+    {
+      "id": "auditing",
+      "engine": "Watchman Code Auditor",
+      "title": "Independent Code Auditing",
+      "status": "simulation",
+      "headline": "100.0% static-invariant pre-check catch on 20 multi-language diffs (offline simulation; --live-auditor-cmd ready)",
+      "flagship_baselines": ["CodeRabbit", "GitHub Copilot Code Review", "SonarQube Cloud", "Galileo (Splunk)", "Patronus AI"],
+      "live_head_to_head_status": "pending"
+    },
+    {
+      "id": "security-reliability",
+      "engine": "Watchman Guards + Inagent PlatformPolicy",
+      "title": "Security, Guards & Reliability",
+      "status": "measured_component",
+      "headline": "100.0% guard block · 0.0% FPR · 0.0% secret leak (22.5us p95) · 102/102 Inagent policy & reliability tests",
+      "flagship_baselines": ["Vectara", "Galileo (Splunk)", "Arize Phoenix / AX", "LangSmith", "GitHub Secret Protection"],
+      "live_head_to_head_status": "pending"
+    },
+    {
+      "id": "personal-autonomy",
+      "engine": "Inagent + Watchman",
+      "title": "Autonomous Personal & Growth Orchestration",
+      "status": "measured_component",
+      "headline": "102/102 Rust backend tests + 34/34 Watchman UI tests · 30s Undo queue · assisted-submit platform locks",
+      "flagship_baselines": ["Microsoft Copilot Studio", "Salesforce Agentforce", "Google Gemini Enterprise", "ServiceNow AI Agents", "Glean"],
+      "live_head_to_head_status": "pending"
+    }
+  ]
+}

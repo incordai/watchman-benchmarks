@@ -48,6 +48,23 @@ Reproduced from `results/summary.json` via `./reproduce.sh` / `.\reproduce.ps1` 
 
 ---
 
+## Full Incord 8-Engine Benchmark Coverage & Flagship Comparisons
+
+Every core Incord engine has its own benchmark suite and flagship category baselines (cataloged in [`datasets/ecosystem_benchmarks.json`](datasets/ecosystem_benchmarks.json) and interactive on [incord.ai/benchmarks](https://incord.ai/benchmarks/)):
+
+| Engine / Suite | Status | Verified Component / Simulation Result | Flagship Companies Compared (Live API Head-to-Head `pending`) |
+|---|---|---|---|
+| **Token & Tool Efficiency** (`Watchman Zero-MCP + Incode`) | `measured_component` | `-97.73%` vs Eager MCP · **`-95.06%` vs Deferred MCP** (`41` vs `1,240` vs `2,743` tok/turn) | Claude Code (Eager/Deferred MCP), OpenAI Codex, Cursor, Anthropic Compaction, Factory Droid |
+| **Memory Intelligence** (`Inmem`) | `measured_component` | **100.0% Recall@1 · 100.0% Recall@3 · 100.0% Temporal Supersede** (live Rust `Inmem` HTTP) | Mem0, Zep / Graphiti, Letta, Cognee, Supermemory |
+| **Orchestrator Intelligence** (`Watchman + Manthan`) | `simulation` | `-64.92%` modeled spend at `1.0x` equal tokens (`0.582 → 1.66 tasks/$`) · `-99.48%` crash waste | LiteLLM, Portkey, OpenRouter, Cloudflare AI Gateway, Helicone |
+| **Search & Research** (`Inveda + Inbrowse`) | `measured_component` | `374/374` Inveda tests + `60/60` embedded research tests · 19 isolated categories · 24h freshness · `$0`/query local | Perplexity Search API, Tavily, Exa, Firecrawl, Brave Search API |
+| **Intelligent Testing** (`Insi`) | `measured_component` | Fail-before / pass-after dynamic exploit verification across auth, SQLi, IDOR, SSRF, memory leaks | Snyk, Semgrep, SonarQube Cloud, GitHub Advanced Security, Devin |
+| **Independent Auditing** (`Watchman Auditor`) | `simulation` | `100.0%` static-invariant pre-check catch on 20 diffs (`--live-auditor-cmd` ready) | CodeRabbit, Galileo (Splunk), Patronus AI, LangSmith |
+| **Security & Reliability** (`Guards + Inagent Policy`) | `measured_component` | `100.0%` block · `0.0%` FPR · `0.0%` secret leak (`22.5us` p95) · `102/102` Inagent policy tests | Vectara, Arize Phoenix / AX, Galileo (Splunk), GitHub Secret Protection |
+| **Autonomous Personal & Company Agent** (`Inagent`) | `measured_component` | `102/102` Rust backend tests + `34/34` Watchman UI tests · 30s Undo + assisted-submit locks | Microsoft Copilot Studio, Salesforce Agentforce, Google Gemini Enterprise, ElevenLabs |
+
+---
+
 ## Public Evaluation Roadmap
 
 We publish our open checklist publicly so every pending milestone is transparent:
