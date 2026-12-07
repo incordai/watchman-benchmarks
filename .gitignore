@@ -13,4 +13,5 @@ Thumbs.db
 
 # Local ephemeral run artifacts (published runs live in results/)
 .tmp-bench/
+jobs/
 *.log

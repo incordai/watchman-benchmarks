@@ -5,7 +5,8 @@
 [![Verify Benchmarks](https://github.com/incordai/watchman-benchmarks/actions/workflows/benchmark.yml/badge.svg)](https://github.com/incordai/watchman-benchmarks/actions/workflows/benchmark.yml)
 [![Interactive Dashboard](https://img.shields.io/badge/Dashboard-GitHub%20Pages-38BDF8)](https://incordai.github.io/watchman-benchmarks/)
 [![Incord Benchmarks](https://img.shields.io/badge/Web-incord.ai%2Fbenchmarks-34D399)](https://incord.ai/benchmarks/)
-[![Hugging Face](https://img.shields.io/badge/HuggingFace-incordai-FFD21E)](https://huggingface.co/incordai)
+[![Hugging Face](https://img.shields.io/badge/HuggingFace-incordai-FFD21E)](https://huggingface.co/datasets/incordai/watchman-benchmarks)
+[![Harbor Hub](https://img.shields.io/badge/Harbor%20Hub-Incord%20AI-0EA5E9)](https://hub.harborframework.com/jobs/6ac936c4-af89-49f7-93fe-48a11a8cbfd1)
 [![Terminal-Bench](https://img.shields.io/badge/Leaderboard-tbench.ai%2Frun-818CF8)](https://www.tbench.ai/run)
 
 This repository contains the open, reproducible benchmark suite for [Watchman](https://github.com/incordai/Watchman) and [Inmem](https://incord.ai), an isolated git-worktree live coding A/B harness, and protocol-compliant adapters for **Terminal-Bench (`https://www.tbench.ai/run`)**, **SWE-bench Live (`microsoft/SWE-bench-Live`)**, and **Hugging Face (`https://huggingface.co/incordai`)**.
@@ -73,7 +74,7 @@ We publish our open checklist publicly so every pending milestone is transparent
 |---|---|---|
 | **Compare against Deferred MCP** | `measured_component` (schema) / `pending` (live API) | Exact `cl100k_base` schema overhead measured (`-95.06%` vs Deferred MCP); live end-to-end Claude Code + Deferred MCP API runs tracked in Config 3 below |
 | **Measure actual API token consumption** | `pending` | Isolated `git worktree` runner (`benchmarks/coding/run_coding_ab.py`) with strict provider-telemetry gate ready for 6-config live study |
-| **Execute Terminal-Bench (`https://www.tbench.ai/run`)** | `pending` | Official Harbor adapter (`baselines/terminal_bench_harbor_agent.py`) ready for public trials & `uv run lb submit` |
+| **Execute Terminal-Bench (`https://www.tbench.ai/run`)** | `verified_live` (1-task Harbor pilot) / `pending` (full 66-task suite) | Verified live container run & public Harbor Hub upload under `Incord AI`: [`6ac936c4`](https://hub.harborframework.com/jobs/6ac936c4-af89-49f7-93fe-48a11a8cbfd1) (`WatchmanCodexHarborAgent`, `gpt-6.1-terra`, `0` exceptions, `$0.0914`, `3/7` verifier tests passed on `vllm-deepseek-streaming`); full 66-task GPU sweep ready via `harbor run ... --upload --public --org incordai` |
 | **Execute SWE-bench Live** | `pending` | Anti-contaminated runner (`baselines/swebench_live_runner.py`) ready for `preds.json` + verified `trajs/` PR to `SWE-bench-Live/submissions` |
 | **Publish reproducible research paper** | `pending` | Will publish complete 900-run empirical paper + dataset bundle to `https://huggingface.co/incordai` once live API executions complete |
 
@@ -119,7 +120,8 @@ $env:INAGENT_URL = "http://127.0.0.1:9186"
 ### Links
 - **Website Benchmarks Hub:** https://incord.ai/benchmarks/
 - **Interactive Dashboard:** https://incordai.github.io/watchman-benchmarks/
-- **Hugging Face Organization & Datasets:** https://huggingface.co/incordai
-- **Terminal-Bench Submission Guide:** https://www.tbench.ai/run & [benchmarks/coding/SUBMIT_LEADERBOARDS.md](benchmarks/coding/SUBMIT_LEADERBOARDS.md)
+- **Hugging Face Organization & Datasets:** https://huggingface.co/datasets/incordai/watchman-benchmarks
+- **Harbor Hub Verified Job (`Incord AI`):** https://hub.harborframework.com/jobs/6ac936c4-af89-49f7-93fe-48a11a8cbfd1
+- **Terminal-Bench Dataset & Guide:** https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench/latest/readme & https://www.tbench.ai/run
 - **Methodology & Controls:** [methodology.md](methodology.md)
 - **License:** Apache-2.0
