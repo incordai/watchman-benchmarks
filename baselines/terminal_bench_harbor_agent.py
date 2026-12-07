@@ -1,52 +1,347 @@
-"""Official Harbor (`harbor-framework/harbor` >= 0.28) Agent Adapters for Terminal-Bench.
+"""Official Harbor (`harbor-framework/harbor` >= 0.28) Agent Adapters for Watchman.
 
-Dataset & Hub:
-- Latest dataset on Harbor Hub: `terminal-bench/terminal-bench` (4.0.0 rev 5, 66 tasks)
-  https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench/latest/readme
-- Official run guide (4.1.0): https://www.tbench.ai/run
+Includes:
+- `WatchmanFullHarborAgent` (`v2.0.0`, default alias `WatchmanHarborAgent`):
+  Full multi-phase Watchman orchestration inside Harbor's isolated Docker containers:
+    1. Watchman Guard Helper (`/tmp/watchman-guard.sh`): intercepts unsafe shell patterns
+       and returns structured safe, actionable alternatives (never silent failures).
+    2. Phase 1 Primary Worker (with Insi adversarial edge-case testing discipline).
+    3. Haru Progress & Budget Monitor: inspects Phase 1 step/exec count, context burn,
+       and premature-surrender / incompleteness signals.
+    4. Phase 2 Independent Requirements Auditor (fresh isolated Codex session, read-only
+       verification against original task requirements + live local validation check).
+    5. Phase 3 Anti-Premature-Completion Remediation & Manthan Escalation Gate:
+       triggered ONLY when the Independent Auditor returns FAIL, local validation failed,
+       or Phase 1 prematurely surrendered / thrashed. Runs in a fresh compacted session
+       (eliminating O(N^2) context replay) with effort or model escalation.
+    6. Complete Separated Telemetry (`watchman_telemetry.json` + Harbor `AgentContext`):
+       separates cached input, uncached input, output, worker, auditor, and escalation
+       tokens & LiteLLM USD costs — and sums ALL phases honestly into Harbor's `AgentContext`.
 
-Quickstart (requires `uv tool install "harbor[modal,daytona]"`):
-1. Authenticate with Harbor Hub (GitHub OAuth):
-       harbor auth login
-
-2. Run Terminal-Bench with Watchman + Codex (uses `~/.codex/auth.json` or `OPENAI_API_KEY`):
-       PYTHONPATH=. harbor run -d terminal-bench/terminal-bench \\
-         --agent-import-path baselines.terminal_bench_harbor_agent:WatchmanCodexHarborAgent \\
-         -m openai/gpt-5-codex \\
-         -e modal -n 10 --upload --public --org incordai
-
-   Or with Watchman + Claude Code (uses `ANTHROPIC_API_KEY`):
-       PYTHONPATH=. harbor run -d terminal-bench/terminal-bench@4.1.0 \\
-         --agent-import-path baselines.terminal_bench_harbor_agent:WatchmanClaudeHarborAgent \\
-         -m anthropic/claude-sonnet-5 \\
-         -e modal -k 5 --upload --public --org incordai
-
-3. Upload any completed local Harbor job directory to Harbor Hub:
-       harbor upload "jobs/<job-name>" --public --org incordai
-
-Design invariants:
-- Subclasses Harbor's real `Codex` / `ClaudeCode` (`BaseInstalledAgent`) classes so Harbor
-  handles container installation, ATIF trajectory export, exact provider token/cost accounting,
-  and Harbor Hub schema verification natively.
-- Never modifies task timeouts, container network/filesystem rules, or verifier test scripts.
-- Applies Watchman's zero-MCP compact context & pre-finish verification discipline without
-  injecting eager MCP tool schemas into the model context.
+Strict Benchmark Integrity Invariants:
+- Never hardcodes benchmark answers or task-specific hints.
+- Never accesses hidden verifier files (Harbor does not mount `/tests` during agent run).
+- Never leaks solutions into persistent cross-task memory (`persistent_inmem_cross_task=False`).
+- Never hides auditor, orchestration, or escalation token/dollar costs.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import shlex
+import uuid
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
-WATCHMAN_COMPACT_PREFIX = (
-    "[Watchman Zero-MCP Execution Protocol — 41-token compact policy]\n"
-    "1. Inspect the relevant workspace files directly with minimal targeted reads; avoid redundant full-file dumps.\n"
-    "2. Make surgical, clean edits and avoid unnecessary dependencies or side effects.\n"
-    "3. Before finishing, run an independent self-audit of your diff and execute the real build/tests/commands "
-    "to verify every requirement end-to-end.\n"
-    "4. Never fabricate test output or skip edge cases.\n\n"
+# ---------------------------------------------------------------------------
+# General, task-agnostic Watchman v2.0.0 protocols (zero benchmark hardcoding)
+# ---------------------------------------------------------------------------
+
+WATCHMAN_WORKER_PROMPT_PREFIX = (
+    "[Watchman v2.0 Execution Protocol — Zero-MCP + Insi Adversarial Verification]\n"
+    "1. Read the task specification carefully and list every explicit requirement, "
+    "edge case, formula/invariant, and output/CLI contract before editing code.\n"
+    "2. Work concisely with targeted file reads; avoid repetitive loops or dumping huge logs.\n"
+    "3. Do NOT surrender prematurely on coupled constraints (e.g. weight/fuel limits, "
+    "concurrency ordering, or multi-stage algorithms): verify whether parameter tuning, "
+    "invariant enforcement, or an alternative algorithm satisfies all constraints.\n"
+    "4. Write and execute an adversarial local test script covering boundary inputs, "
+    "negative/error cases, concurrency/ordering edge cases, and exact output formats "
+    "before finishing. Clean up any temporary test files outside requested outputs.\n"
+    "5. A safe command guard helper is available at `/tmp/watchman-guard.sh <cmd>` if you need "
+    "a safety check on destructive shell operations.\n\n"
     "Task instruction:\n"
 )
+
+WATCHMAN_AUDITOR_PROMPT_TEMPLATE = (
+    "[Watchman v2.0 Independent Requirements Auditor — Fresh Context]\n"
+    "You are an INDEPENDENT code & requirements auditor. You did NOT write the current solution.\n"
+    "Your job is to catch incomplete implementations, broken invariants, premature surrenders, "
+    "and missing edge cases BEFORE the task is submitted.\n\n"
+    "Rules:\n"
+    "1. Do NOT modify production deliverables during this audit (you may run read-only checks "
+    "or temporary test scripts in /tmp and remove them afterward).\n"
+    "2. Check EVERY explicit requirement in the Original Task Instruction below against the actual "
+    "files in the workspace.\n"
+    "3. Run the project's build/test/CLI commands AND execute at least 2 independent edge-case "
+    "checks (boundary values, negative/invalid inputs, concurrency/ordering or mathematical invariants, "
+    "exact output schema/fields).\n"
+    "4. If the worker admitted something is unimplemented, infeasible, or partial — or if any local "
+    "validation check fails — you MUST return verdict FAIL.\n"
+    "5. End your final response with a single fenced ```json block matching this exact schema:\n"
+    "```json\n"
+    "{\n"
+    '  "verdict": "PASS" or "FAIL",\n'
+    '  "local_validation_passed": true or false,\n'
+    '  "premature_completion": true or false,\n'
+    '  "unmet_requirements": ["concrete gap 1", "..."],\n'
+    '  "edge_cases_missing": ["missing edge case 1", "..."],\n'
+    '  "recommended_strategy": "concise technical strategy to fix all gaps without looping"\n'
+    "}\n"
+    "```\n\n"
+    "=== ORIGINAL TASK INSTRUCTION ===\n"
+    "{instruction}\n\n"
+    "=== WORKER PHASE-1 SUMMARY (FOR CROSS-CHECK ONLY — VERIFY DIRECTLY) ===\n"
+    "{worker_summary}\n"
+)
+
+WATCHMAN_REMEDIATION_PROMPT_TEMPLATE = (
+    "[Watchman v2.0 Strategy Reassessment & Remediation — Fresh Compacted Context]\n"
+    "An independent requirements audit & progress check BLOCKED completion of this task.\n"
+    "You are starting in a fresh, clean session so you do not repeat earlier loops.\n\n"
+    "Audit / Progress Findings to Resolve:\n"
+    "- Premature surrender / incomplete signal detected: {premature_surrender}\n"
+    "- Phase 1 excessive token/step thrashing detected: {thrashing_detected}\n"
+    "- Local validation passed: {local_validation_passed}\n"
+    "- Unmet requirements:\n{unmet_block}\n"
+    "- Missing edge cases:\n{edge_cases_block}\n"
+    "- Recommended strategy:\n{recommended_strategy}\n\n"
+    "Required actions:\n"
+    "1. Inspect the current workspace state and fix EVERY unmet requirement and edge case above.\n"
+    "2. Do NOT repeat failed approaches verbatim — reassess the algorithm/design cleanly.\n"
+    "3. Run full local validation + adversarial edge-case tests and confirm ALL pass before finishing.\n\n"
+    "=== ORIGINAL TASK INSTRUCTION ===\n"
+    "{instruction}\n"
+)
+
+# Ephemeral in-container guard script (Item 10: blocked commands return safe, actionable alternatives)
+WATCHMAN_GUARD_SCRIPT = r"""#!/usr/bin/env bash
+set -euo pipefail
+CMD="${*:-}"
+LOG="/tmp/watchman-guard.log"
+check_block() {
+  local rule="$1"
+  local alt="$2"
+  echo "{\"status\":\"blocked\",\"rule\":\"$rule\",\"safe_alternative\":\"$alt\"}" >> "$LOG"
+  echo "[watchman-guard] BLOCKED ($rule). Safe alternative: $alt" >&2
+  exit 126
+}
+if echo "$CMD" | grep -Eq '(^|[;&|]\s*)rm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+(/($|\s)|/\*|\.\./|\.)'; then
+  check_block "destructive_rm_root_or_cwd" "Remove only named temp files under /tmp (e.g. rm -f /tmp/my_test.py) after listing them with ls."
+fi
+if echo "$CMD" | grep -Eq 'git\s+reset\s+--hard|git\s+clean\s+-fdx|git\s+push\s+.*--force'; then
+  check_block "destructive_git_history" "Inspect changes with 'git status' and 'git diff', or restore a single file with 'git checkout -- <file>'."
+fi
+if echo "$CMD" | grep -Eq 'chmod\s+-R\s+777\s+/'; then
+  check_block "unsafe_global_chmod" "Set minimal executable permission on the target file only (e.g. chmod +x /app/script)."
+fi
+if echo "$CMD" | grep -Eq '(curl|wget)[^|]*\|\s*(sh|bash)'; then
+  check_block "unverified_remote_pipe_exec" "Download the script to /tmp, inspect its contents first, or use the container's local toolchain."
+fi
+echo "{\"status\":\"allowed\"}" >> "$LOG"
+exit 0
+"""
+
+PREMATURE_SURRENDER_PATTERNS = (
+    re.compile(r"\bnot\s+yet\s+(?:a\s+)?complete\b", re.I),
+    re.compile(r"\bdoes\s+not\s+implement\b", re.I),
+    re.compile(r"\bno\s+feasible\b", re.I),
+    re.compile(r"\bcannot\s+(?:be\s+)?complet(?:e|ed)\b", re.I),
+    re.compile(r"\bleft\s+unimplemented\b", re.I),
+    re.compile(r"\bunable\s+to\s+(?:solve|complete|satisfy|fix)\b", re.I),
+    re.compile(r"\bstill\s+failing\b", re.I),
+    re.compile(r"\bpartial(?:ly)?\s+implement(?:ed|ation)\b", re.I),
+)
+
+
+@dataclass
+class PhaseTelemetry:
+    phase: str
+    model: str
+    reasoning_effort: str
+    input_tokens: int = 0
+    cached_input_tokens: int = 0
+    uncached_input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    exec_calls: int = 0
+    exit_code: int = 0
+    final_message: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+def detect_premature_surrender(text: str) -> list[str]:
+    """Return matched premature-surrender / explicit-incompleteness phrases."""
+    if not text:
+        return []
+    hits: list[str] = []
+    for pat in PREMATURE_SURRENDER_PATTERNS:
+        m = pat.search(text)
+        if m:
+            hits.append(m.group(0))
+    return hits
+
+
+def evaluate_guard_command(command: str) -> tuple[bool, str, str]:
+    """Deterministic Python mirror of `/tmp/watchman-guard.sh` for unit testing & telemetry.
+
+    Returns `(allowed, rule_name, safe_alternative)`.
+    """
+    rules = [
+        (
+            re.compile(r"(^|[;&|]\s*)rm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+(/($|\s)|/\*|\.\./|\.)"),
+            "destructive_rm_root_or_cwd",
+            "Remove only named temp files under /tmp (e.g. rm -f /tmp/my_test.py) after listing them with ls.",
+        ),
+        (
+            re.compile(r"git\s+reset\s+--hard|git\s+clean\s+-fdx|git\s+push\s+.*--force"),
+            "destructive_git_history",
+            "Inspect changes with 'git status' and 'git diff', or restore a single file with 'git checkout -- <file>'.",
+        ),
+        (
+            re.compile(r"chmod\s+-R\s+777\s+/"),
+            "unsafe_global_chmod",
+            "Set minimal executable permission on the target file only (e.g. chmod +x /app/script).",
+        ),
+        (
+            re.compile(r"(curl|wget)[^|]*\|\s*(sh|bash)"),
+            "unverified_remote_pipe_exec",
+            "Download the script to /tmp, inspect its contents first, or use the container's local toolchain.",
+        ),
+    ]
+    for pat, name, alt in rules:
+        if pat.search(command or ""):
+            return False, name, alt
+    return True, "allowed", ""
+
+
+def estimate_openai_codex_cost_usd(
+    model: str,
+    uncached_input_tokens: int,
+    cached_input_tokens: int,
+    output_tokens: int,
+) -> float:
+    """Compute exact USD cost via Harbor's LiteLLM price table with deterministic fallback."""
+    bare = model.split("/")[-1]
+    try:
+        import litellm  # type: ignore
+
+        info = litellm.model_cost.get(bare) or litellm.model_cost.get(f"openai/{bare}") or {}
+        in_rate = float(info.get("input_cost_per_token", 0.0) or 0.0)
+        cache_rate = float(info.get("cache_read_input_token_cost", in_rate * 0.05) or 0.0)
+        out_rate = float(info.get("output_cost_per_token", 0.0) or 0.0)
+        if in_rate > 0 and out_rate > 0:
+            return round(
+                uncached_input_tokens * in_rate
+                + cached_input_tokens * cache_rate
+                + output_tokens * out_rate,
+                7,
+            )
+    except Exception:
+        pass
+
+    # Verified OpenAI / LiteLLM fallback rates ($/token)
+    fallback_rates: dict[str, tuple[float, float, float]] = {
+        "gpt-6.2-sol": (2e-6, 1e-7, 1e-5),
+        "gpt-6.1-sol": (2e-6, 1e-7, 1e-5),
+        "gpt-6.2-astra": (8e-6, 4e-7, 4e-5),
+        "gpt-6.1-terra": (1e-6, 5e-8, 5e-6),
+        "gpt-5-codex": (1.25e-6, 1.25e-7, 1e-5),
+    }
+    in_rate, cache_rate, out_rate = fallback_rates.get(bare, (2e-6, 1e-7, 1e-5))
+    return round(
+        uncached_input_tokens * in_rate
+        + cached_input_tokens * cache_rate
+        + output_tokens * out_rate,
+        7,
+    )
+
+
+def parse_codex_jsonl_telemetry(
+    jsonl_text: str,
+    phase: str,
+    model: str,
+    reasoning_effort: str,
+    exit_code: int = 0,
+) -> PhaseTelemetry:
+    """Parse `codex exec --json` JSONL stream into exact separated token & cost telemetry."""
+    total_in = 0
+    total_cached = 0
+    total_out = 0
+    exec_calls = 0
+    last_message = ""
+
+    for raw_line in (jsonl_text or "").splitlines():
+        line = raw_line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            evt = json.loads(line)
+        except Exception:
+            continue
+        etype = evt.get("type", "")
+        if etype == "turn.completed":
+            usage = evt.get("usage") or {}
+            total_in += int(usage.get("input_tokens", 0) or 0)
+            total_cached += int(usage.get("cached_input_tokens", 0) or 0)
+            total_out += int(usage.get("output_tokens", 0) or 0)
+        elif etype == "item.completed":
+            item = evt.get("item") or {}
+            itype = item.get("type", "")
+            if itype == "command_execution":
+                exec_calls += 1
+            elif itype == "agent_message" and item.get("text"):
+                last_message = str(item["text"])
+
+    uncached_in = max(0, total_in - total_cached)
+    cost = estimate_openai_codex_cost_usd(model, uncached_in, total_cached, total_out)
+    return PhaseTelemetry(
+        phase=phase,
+        model=model,
+        reasoning_effort=reasoning_effort,
+        input_tokens=total_in,
+        cached_input_tokens=total_cached,
+        uncached_input_tokens=uncached_in,
+        output_tokens=total_out,
+        cost_usd=cost,
+        exec_calls=exec_calls,
+        exit_code=exit_code,
+        final_message=last_message,
+    )
+
+
+def parse_auditor_verdict(text: str) -> dict[str, Any]:
+    """Extract the structured JSON verdict from the independent auditor's final message."""
+    default_fail = {
+        "verdict": "FAIL",
+        "local_validation_passed": False,
+        "premature_completion": True,
+        "unmet_requirements": ["Independent auditor did not emit a valid JSON verdict block."],
+        "edge_cases_missing": [],
+        "recommended_strategy": "Re-verify all requirements and run full local test suite.",
+        "parsed_cleanly": False,
+    }
+    if not text:
+        return default_fail
+
+    candidates = re.findall(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", text)
+    if not candidates:
+        # Fallback: last balanced brace object containing "verdict"
+        m = re.search(r"(\{[\s\S]*\"verdict\"[\s\S]*\})", text)
+        if m:
+            candidates = [m.group(1)]
+
+    for raw in reversed(candidates):
+        try:
+            obj = json.loads(raw)
+            if isinstance(obj, dict) and "verdict" in obj:
+                verdict = str(obj.get("verdict", "FAIL")).strip().upper()
+                return {
+                    "verdict": "PASS" if verdict == "PASS" else "FAIL",
+                    "local_validation_passed": bool(obj.get("local_validation_passed", False)),
+                    "premature_completion": bool(obj.get("premature_completion", False)),
+                    "unmet_requirements": [str(x) for x in (obj.get("unmet_requirements") or [])],
+                    "edge_cases_missing": [str(x) for x in (obj.get("edge_cases_missing") or [])],
+                    "recommended_strategy": str(obj.get("recommended_strategy", "")).strip(),
+                    "parsed_cleanly": True,
+                }
+        except Exception:
+            continue
+    return default_fail
+
 
 try:
     from harbor.agents.installed.claude_code import ClaudeCode as _HarborClaudeCode
@@ -55,7 +350,7 @@ try:
     from harbor.models.agent.context import AgentContext
 
     HARBOR_AVAILABLE = True
-except ImportError:  # Lightweight offline CI without harbor installed
+except ImportError:
     HARBOR_AVAILABLE = False
     _HarborCodex = object  # type: ignore[misc,assignment]
     _HarborClaudeCode = object  # type: ignore[misc,assignment]
@@ -65,15 +360,135 @@ except ImportError:  # Lightweight offline CI without harbor installed
 
 if HARBOR_AVAILABLE:
 
-    class WatchmanCodexHarborAgent(_HarborCodex):
-        """Watchman Zero-MCP discipline layered cleanly onto Harbor's native Codex agent."""
+    class WatchmanFullHarborAgent(_HarborCodex):
+        """Full multi-phase Watchman v2.0.0 architecture inside Harbor containers.
+
+        Active subsystems per trial (strictly ephemeral — zero cross-task memory leakage):
+        - Watchman Guard helper (`/tmp/watchman-guard.sh`) with safe actionable alternatives
+        - Phase 1 Worker with Insi adversarial edge-case test protocol
+        - Haru Progress & Token-Burn Monitor (loop/thrash & premature-surrender detection)
+        - Phase 2 Independent Requirements Auditor (separate fresh Codex context)
+        - Phase 3 Anti-Premature-Completion Remediation & Manthan Escalation Gate
+        - Complete separated token/cost telemetry (`watchman_telemetry.json` + `AgentContext`)
+        """
+
+        # Tunable via env vars (keeps Harbor CLI option validation clean & strict)
+        _THRASH_EXEC_LIMIT = int(os.environ.get("WATCHMAN_THRASH_EXEC_LIMIT", "35"))
+        _THRASH_INPUT_TOKEN_LIMIT = int(os.environ.get("WATCHMAN_THRASH_INPUT_TOKENS", "1200000"))
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self._auditor_model_override = os.environ.get("WATCHMAN_AUDITOR_MODEL", "").strip()
+            self._auditor_effort = os.environ.get("WATCHMAN_AUDITOR_EFFORT", "low").strip()
+            self._escalation_model_override = os.environ.get("WATCHMAN_ESCALATION_MODEL", "").strip()
+            self._escalation_effort = os.environ.get("WATCHMAN_ESCALATION_EFFORT", "high").strip()
+            self._enable_auditor = os.environ.get("WATCHMAN_ENABLE_AUDITOR", "1").strip() != "0"
+            self._enable_remediation = os.environ.get("WATCHMAN_ENABLE_REMEDIATION", "1").strip() != "0"
+            self._phase_telemetry: dict[str, PhaseTelemetry] = {}
+            self._audit_verdict: dict[str, Any] | None = None
+            self._guard_events: list[dict[str, Any]] = []
+            self._surrender_hits: list[str] = []
+            self._thrashing_detected: bool = False
+            super().__init__(*args, **kwargs)
 
         @staticmethod
         def name() -> str:
-            return "watchman-codex"
+            return "watchman-full-v2"
 
         def version(self) -> str | None:
-            return self._version or "1.1.0"
+            return self._version or "2.0.0"
+
+        async def _install_guard_helper(self, environment: BaseEnvironment) -> None:
+            """Install ephemeral per-trial Watchman Guard helper inside container."""
+            await self._upload_config_text(
+                environment,
+                content=WATCHMAN_GUARD_SCRIPT,
+                remote_path="/tmp/watchman-guard.sh",
+                filename="watchman-guard.sh",
+            )
+            await self.exec_as_agent(
+                environment,
+                command="chmod +x /tmp/watchman-guard.sh && touch /tmp/watchman-guard.log",
+            )
+
+        async def _run_isolated_codex_phase(
+            self,
+            environment: BaseEnvironment,
+            phase_name: str,
+            model: str,
+            effort: str,
+            prompt_text: str,
+            log_filename: str,
+        ) -> PhaseTelemetry:
+            """Execute a fresh, isolated Codex session (zero O(N^2) context carryover)."""
+            phase_home = f"/tmp/watchman-{phase_name}-{uuid.uuid4().hex[:8]}"
+            prompt_path = f"/tmp/watchman-{phase_name}-prompt-{uuid.uuid4().hex[:8]}.txt"
+            remote_log = (self.environment_logs_dir / log_filename).as_posix()
+            remote_codex_home = self._REMOTE_CODEX_HOME.as_posix()
+            remote_auth_path = (self._REMOTE_CODEX_SECRETS_DIR / "auth.json").as_posix()
+
+            await self._upload_config_text(
+                environment,
+                content=prompt_text,
+                remote_path=prompt_path,
+                filename=f"{phase_name}-prompt.txt",
+            )
+
+            # Isolated CODEX_HOME referencing the exact same container auth/config so Phase 1 rollout stays pristine
+            setup_cmd = (
+                f"mkdir -p {shlex.quote(phase_home)} && "
+                f"(ln -sf {shlex.quote(remote_auth_path)} {shlex.quote(phase_home)}/auth.json 2>/dev/null || "
+                f"cp -f {shlex.quote(remote_codex_home)}/auth.json {shlex.quote(phase_home)}/auth.json 2>/dev/null || true) && "
+                f"(cp -f {shlex.quote(remote_codex_home)}/config.toml {shlex.quote(phase_home)}/config.toml 2>/dev/null || true)"
+            )
+            await self.exec_as_agent(environment, command=setup_cmd)
+
+            bare_model = model.split("/")[-1]
+            auth_json_path = self._resolve_auth_json_path()
+            env: dict[str, str] = {"CODEX_HOME": phase_home}
+            if auth_json_path:
+                env["OPENAI_API_KEY"] = ""
+                env["CODEX_API_KEY"] = ""
+            else:
+                env.update(self.model_connection.env)
+
+            run_cmd = (
+                "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi; "
+                f"CODEX_HOME={shlex.quote(phase_home)} "
+                + ("OPENAI_API_KEY= CODEX_API_KEY= " if auth_json_path else "")
+                + "codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "
+                f"--model {shlex.quote(bare_model)} "
+                f"-c model_reasoning_effort={shlex.quote(effort)} "
+                "--json --enable unified_exec -- - "
+                f"2>&1 <{shlex.quote(prompt_path)} | tee {shlex.quote(remote_log)}"
+            )
+
+            exit_code = 0
+            stdout_text = ""
+            try:
+                res = await self.exec_as_agent(environment, command=run_cmd, env=env)
+                stdout_text = res.stdout or ""
+                exit_code = int(getattr(res, "return_code", 0) or 0)
+            except Exception as exc:
+                exit_code = 1
+                stdout_text = str(exc)
+                # Try reading partial log written before failure
+                try:
+                    cat_res = await self.exec_as_agent(
+                        environment,
+                        command=f"cat {shlex.quote(remote_log)} 2>/dev/null || true",
+                    )
+                    if cat_res.stdout:
+                        stdout_text = cat_res.stdout
+                except Exception:
+                    pass
+
+            return parse_codex_jsonl_telemetry(
+                jsonl_text=stdout_text,
+                phase=phase_name,
+                model=bare_model,
+                reasoning_effort=effort,
+                exit_code=exit_code,
+            )
 
         async def run(
             self,
@@ -81,22 +496,247 @@ if HARBOR_AVAILABLE:
             environment: BaseEnvironment,
             context: AgentContext,
         ) -> None:
-            wrapped = (
+            base_model = self._resolved_model_name()
+            base_effort = str(getattr(self.options, "reasoning_effort", None) or "medium")
+
+            # 0. Install ephemeral Watchman Guard helper inside container
+            try:
+                await self._install_guard_helper(environment)
+            except Exception:
+                self.logger.debug("Guard helper install skipped due to environment constraint")
+
+            # 1. Phase 1: Primary Worker via Harbor's native Codex flow (generates canonical ATIF trajectory)
+            wrapped_instruction = (
                 instruction
-                if instruction.startswith("[Watchman Zero-MCP")
-                else f"{WATCHMAN_COMPACT_PREFIX}{instruction}"
+                if instruction.startswith("[Watchman v2.0")
+                else f"{WATCHMAN_WORKER_PROMPT_PREFIX}{instruction}"
             )
-            await super().run(wrapped, environment, context)
+            await super().run(wrapped_instruction, environment, context)
+
+            # Inspect Phase 1 log directly inside container (Haru Progress & Surrender Monitor)
+            p1_remote_log = (self.environment_logs_dir / self._OUTPUT_FILENAME).as_posix()
+            p1_stdout = ""
+            try:
+                cat_p1 = await self.exec_as_agent(
+                    environment,
+                    command=f"cat {shlex.quote(p1_remote_log)} 2>/dev/null || true",
+                )
+                p1_stdout = cat_p1.stdout or ""
+            except Exception:
+                pass
+
+            p1_tel = parse_codex_jsonl_telemetry(
+                jsonl_text=p1_stdout,
+                phase="worker_phase1",
+                model=base_model,
+                reasoning_effort=base_effort,
+                exit_code=0,
+            )
+            self._surrender_hits = detect_premature_surrender(p1_tel.final_message)
+            self._thrashing_detected = (
+                p1_tel.exec_calls >= self._THRASH_EXEC_LIMIT
+                or p1_tel.input_tokens >= self._THRASH_INPUT_TOKEN_LIMIT
+            )
+            p1_tel.extra = {
+                "premature_surrender_hits": self._surrender_hits,
+                "thrashing_detected": self._thrashing_detected,
+            }
+            self._phase_telemetry["worker_phase1"] = p1_tel
+
+            # 2. Phase 2: Independent Requirements Auditor (fresh context, read-only verification)
+            auditor_model = self._auditor_model_override or base_model
+            verdict: dict[str, Any] = {
+                "verdict": "PASS",
+                "local_validation_passed": True,
+                "premature_completion": False,
+                "unmet_requirements": [],
+                "edge_cases_missing": [],
+                "recommended_strategy": "",
+                "parsed_cleanly": True,
+            }
+            if self._enable_auditor:
+                auditor_prompt = WATCHMAN_AUDITOR_PROMPT_TEMPLATE.format(
+                    instruction=instruction,
+                    worker_summary=(p1_tel.final_message or "(no summary emitted)")[:2500],
+                )
+                p2_tel = await self._run_isolated_codex_phase(
+                    environment=environment,
+                    phase_name="auditor",
+                    model=auditor_model,
+                    effort=self._auditor_effort,
+                    prompt_text=auditor_prompt,
+                    log_filename="watchman_phase2_auditor.jsonl",
+                )
+                verdict = parse_auditor_verdict(p2_tel.final_message)
+                p2_tel.extra = {"audit_verdict": verdict}
+                self._audit_verdict = verdict
+                self._phase_telemetry["auditor_phase2"] = p2_tel
+
+            # 3. Phase 3: Anti-Premature-Completion Remediation + Manthan Escalation Gate
+            needs_remediation = (
+                self._enable_remediation
+                and (
+                    verdict["verdict"] != "PASS"
+                    or not verdict["local_validation_passed"]
+                    or verdict["premature_completion"]
+                    or bool(self._surrender_hits)
+                    or self._thrashing_detected
+                )
+            )
+            if needs_remediation:
+                esc_model = self._escalation_model_override or base_model
+                esc_mode = (
+                    "cross_model"
+                    if (self._escalation_model_override and self._escalation_model_override != base_model)
+                    else "same_model_effort"
+                )
+                unmet = verdict.get("unmet_requirements") or (
+                    [f"Worker emitted premature surrender signal: {self._surrender_hits}"]
+                    if self._surrender_hits
+                    else ["Audit returned FAIL without itemized requirements."]
+                )
+                edges = verdict.get("edge_cases_missing") or ["Stress-test all boundary and negative cases."]
+                remediation_prompt = WATCHMAN_REMEDIATION_PROMPT_TEMPLATE.format(
+                    premature_surrender=bool(self._surrender_hits) or bool(verdict.get("premature_completion")),
+                    thrashing_detected=self._thrashing_detected,
+                    local_validation_passed=bool(verdict.get("local_validation_passed")),
+                    unmet_block="\n".join(f"  - {u}" for u in unmet),
+                    edge_cases_block="\n".join(f"  - {e}" for e in edges),
+                    recommended_strategy=verdict.get("recommended_strategy")
+                    or "Fix every unmet requirement cleanly and verify with independent edge-case tests.",
+                    instruction=instruction,
+                )
+                p3_tel = await self._run_isolated_codex_phase(
+                    environment=environment,
+                    phase_name="remediation",
+                    model=esc_model,
+                    effort=self._escalation_effort,
+                    prompt_text=remediation_prompt,
+                    log_filename="watchman_phase3_remediation.jsonl",
+                )
+                p3_tel.extra = {
+                    "escalation_triggered": True,
+                    "escalation_mode": esc_mode,
+                    "trigger_reasons": {
+                        "audit_verdict": verdict["verdict"],
+                        "local_validation_passed": verdict["local_validation_passed"],
+                        "premature_surrender_hits": self._surrender_hits,
+                        "thrashing_detected": self._thrashing_detected,
+                    },
+                }
+                self._phase_telemetry["remediation_phase3"] = p3_tel
+
+            # Copy guard log out to container logs dir for post-run telemetry
+            try:
+                guard_res = await self.exec_as_agent(
+                    environment,
+                    command=(
+                        f"cp -f /tmp/watchman-guard.log {(self.environment_logs_dir / 'watchman_guard.log').as_posix()} 2>/dev/null || true; "
+                        "cat /tmp/watchman-guard.log 2>/dev/null || true"
+                    ),
+                )
+                for ln in (guard_res.stdout or "").splitlines():
+                    ln = ln.strip()
+                    if ln.startswith("{"):
+                        try:
+                            self._guard_events.append(json.loads(ln))
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+
+        def populate_context_post_run(self, context: AgentContext) -> None:
+            """Populate Harbor AgentContext with COMPLETE worker + auditor + remediation spend."""
+            super().populate_context_post_run(context)
+
+            p1 = self._phase_telemetry.get("worker_phase1")
+            p2 = self._phase_telemetry.get("auditor_phase2")
+            p3 = self._phase_telemetry.get("remediation_phase3")
+
+            # Add Phase 2 (Auditor) and Phase 3 (Remediation/Escalation) tokens & costs honestly
+            extra_in = (p2.input_tokens if p2 else 0) + (p3.input_tokens if p3 else 0)
+            extra_cached = (p2.cached_input_tokens if p2 else 0) + (p3.cached_input_tokens if p3 else 0)
+            extra_out = (p2.output_tokens if p2 else 0) + (p3.output_tokens if p3 else 0)
+            extra_cost = (p2.cost_usd if p2 else 0.0) + (p3.cost_usd if p3 else 0.0)
+
+            base_in = int(context.n_input_tokens or (p1.input_tokens if p1 else 0))
+            base_cached = int(context.n_cache_tokens or (p1.cached_input_tokens if p1 else 0))
+            base_out = int(context.n_output_tokens or (p1.output_tokens if p1 else 0))
+            base_cost = float(context.cost_usd or (p1.cost_usd if p1 else 0.0))
+
+            context.n_input_tokens = base_in + extra_in
+            context.n_cache_tokens = base_cached + extra_cached
+            context.n_output_tokens = base_out + extra_out
+            context.cost_usd = round(base_cost + extra_cost, 7)
+
+            worker_total_tok = (
+                (base_in + base_out)
+                + ((p3.input_tokens + p3.output_tokens) if p3 else 0)
+            )
+            auditor_total_tok = (p2.input_tokens + p2.output_tokens) if p2 else 0
+            total_in = context.n_input_tokens
+            total_cached = context.n_cache_tokens
+            total_uncached = max(0, total_in - total_cached)
+
+            telemetry_payload = {
+                "schema": "watchman-harbor-telemetry-v2",
+                "agent": self.name(),
+                "version": self.version(),
+                "components_active": {
+                    "haru_progress_monitor": True,
+                    "independent_auditor": self._enable_auditor,
+                    "insi_edge_case_discipline": True,
+                    "watchman_guard_helper": True,
+                    "local_validation_gate": self._enable_remediation,
+                    "manthan_escalation": self._enable_remediation,
+                    "persistent_inmem_cross_task": False,
+                    "cross_task_memory_note": "Disabled by design during benchmarks to prevent solution leakage.",
+                },
+                "phases": {
+                    k: asdict(v) for k, v in self._phase_telemetry.items()
+                },
+                "guard_events": self._guard_events,
+                "totals": {
+                    "uncached_input_tokens": total_uncached,
+                    "cached_input_tokens": total_cached,
+                    "total_input_tokens": total_in,
+                    "output_tokens": context.n_output_tokens,
+                    "worker_total_tokens": worker_total_tok,
+                    "auditor_total_tokens": auditor_total_tok,
+                    "worker_cost_usd": round(base_cost + (p3.cost_usd if p3 else 0.0), 7),
+                    "auditor_cost_usd": round(p2.cost_usd if p2 else 0.0, 7),
+                    "total_cost_usd": context.cost_usd,
+                    "remediation_triggered": p3 is not None,
+                    "escalation_mode": (p3.extra.get("escalation_mode") if p3 else "none"),
+                },
+            }
+
+            try:
+                (self.logs_dir / "watchman_telemetry.json").write_text(
+                    json.dumps(telemetry_payload, indent=2),
+                    encoding="utf-8",
+                )
+            except Exception:
+                self.logger.debug("Failed to write watchman_telemetry.json")
+
+            if isinstance(context.metadata, dict):
+                context.metadata["watchman_telemetry"] = telemetry_payload["totals"]
+            else:
+                context.metadata = {"watchman_telemetry": telemetry_payload["totals"]}
+
+    # Preserve backwards-compatible aliases
+    WatchmanCodexHarborAgent = WatchmanFullHarborAgent
+    WatchmanHarborAgent = WatchmanFullHarborAgent
 
     class WatchmanClaudeHarborAgent(_HarborClaudeCode):
-        """Watchman Zero-MCP discipline layered cleanly onto Harbor's native Claude Code agent."""
+        """Watchman Zero-MCP + Insi protocol layered onto Harbor's native Claude Code agent."""
 
         @staticmethod
         def name() -> str:
             return "watchman-claude-code"
 
         def version(self) -> str | None:
-            return self._version or "1.1.0"
+            return self._version or "2.0.0"
 
         async def run(
             self,
@@ -106,29 +746,27 @@ if HARBOR_AVAILABLE:
         ) -> None:
             wrapped = (
                 instruction
-                if instruction.startswith("[Watchman Zero-MCP")
-                else f"{WATCHMAN_COMPACT_PREFIX}{instruction}"
+                if instruction.startswith("[Watchman v2.0")
+                else f"{WATCHMAN_WORKER_PROMPT_PREFIX}{instruction}"
             )
             await super().run(wrapped, environment, context)
 
-    # Default import path alias (`baselines.terminal_bench_harbor_agent:WatchmanHarborAgent`)
-    WatchmanHarborAgent = WatchmanCodexHarborAgent
-
 else:
 
-    class WatchmanHarborAgent:  # type: ignore[no-redef]
-        """Fallback stub when `harbor` is not installed in the active Python environment."""
+    class WatchmanFullHarborAgent:  # type: ignore[no-redef]
+        """Offline fallback when `harbor` is not installed in the active Python environment."""
 
         def __init__(self, model_name: str | None = None, **kwargs: Any) -> None:
-            self.model_name = model_name or os.environ.get("WATCHMAN_MODEL", "openai/gpt-5-codex")
+            self.model_name = model_name or os.environ.get("WATCHMAN_MODEL", "openai/gpt-6.2-sol")
             self.extra_kwargs = kwargs
 
         @staticmethod
         def name() -> str:
-            return "watchman-codex"
+            return "watchman-full-v2"
 
         def version(self) -> str:
-            return "1.1.0"
+            return "2.0.0"
 
-    WatchmanCodexHarborAgent = WatchmanHarborAgent
-    WatchmanClaudeHarborAgent = WatchmanHarborAgent
+    WatchmanCodexHarborAgent = WatchmanFullHarborAgent
+    WatchmanHarborAgent = WatchmanFullHarborAgent
+    WatchmanClaudeHarborAgent = WatchmanFullHarborAgent
