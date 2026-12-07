@@ -420,11 +420,12 @@ if HARBOR_AVAILABLE:
             log_filename: str,
         ) -> PhaseTelemetry:
             """Execute a fresh, isolated Codex session (zero O(N^2) context carryover)."""
-            phase_home = f"/tmp/watchman-{phase_name}-{uuid.uuid4().hex[:8]}"
-            prompt_path = f"/tmp/watchman-{phase_name}-prompt-{uuid.uuid4().hex[:8]}.txt"
+            phase_id = uuid.uuid4().hex[:8]
+            phase_home = f"/root/.watchman-{phase_name}-{phase_id}"
+            prompt_path = f"/tmp/watchman-{phase_name}-prompt-{phase_id}.txt"
             remote_log = (self.environment_logs_dir / log_filename).as_posix()
             remote_codex_home = self._REMOTE_CODEX_HOME.as_posix()
-            remote_auth_path = (self._REMOTE_CODEX_SECRETS_DIR / "auth.json").as_posix()
+            phase_auth_path = f"{phase_home}/auth.json"
 
             await self._upload_config_text(
                 environment,
@@ -433,24 +434,42 @@ if HARBOR_AVAILABLE:
                 filename=f"{phase_name}-prompt.txt",
             )
 
-            # Isolated CODEX_HOME referencing the exact same container auth/config so Phase 1 rollout stays pristine
-            setup_cmd = (
-                f"mkdir -p {shlex.quote(phase_home)} && "
-                f"(ln -sf {shlex.quote(remote_auth_path)} {shlex.quote(phase_home)}/auth.json 2>/dev/null || "
-                f"cp -f {shlex.quote(remote_codex_home)}/auth.json {shlex.quote(phase_home)}/auth.json 2>/dev/null || true) && "
-                f"(cp -f {shlex.quote(remote_codex_home)}/config.toml {shlex.quote(phase_home)}/config.toml 2>/dev/null || true)"
+            # Resolve agent home/uid cleanly and create non-/tmp CODEX_HOME
+            home_res = await self.exec_as_agent(
+                environment,
+                command='printf "%s|%s|%s" "$HOME" "$(id -u)" "$(id -g)"',
             )
-            await self.exec_as_agent(environment, command=setup_cmd)
+            parts = (home_res.stdout or "").strip().split("|")
+            if len(parts) == 3 and parts[0]:
+                agent_home, agent_uid, agent_gid = parts[0], parts[1], parts[2]
+                phase_home = f"{agent_home}/.watchman-{phase_name}-{phase_id}"
+                phase_auth_path = f"{phase_home}/auth.json"
+            else:
+                agent_uid, agent_gid = "0", "0"
 
-            bare_model = model.split("/")[-1]
+            await self.exec_as_agent(
+                environment,
+                command=(
+                    f"mkdir -p {shlex.quote(phase_home)} && "
+                    f"(cp -f {shlex.quote(remote_codex_home)}/config.toml {shlex.quote(phase_home)}/config.toml 2>/dev/null || true)"
+                ),
+            )
+
+            # Re-upload auth.json because Harbor's Codex.run() deletes Phase 1's auth.json in its finally block
             auth_json_path = self._resolve_auth_json_path()
             env: dict[str, str] = {"CODEX_HOME": phase_home}
             if auth_json_path:
                 env["OPENAI_API_KEY"] = ""
                 env["CODEX_API_KEY"] = ""
+                await environment.upload_file(auth_json_path, phase_auth_path)
+                await self.exec_as_root(
+                    environment,
+                    command=f"chown {agent_uid}:{agent_gid} {shlex.quote(phase_auth_path)} && chmod 600 {shlex.quote(phase_auth_path)}",
+                )
             else:
                 env.update(self.model_connection.env)
 
+            bare_model = model.split("/")[-1]
             run_cmd = (
                 "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi; "
                 f"CODEX_HOME={shlex.quote(phase_home)} "
@@ -471,7 +490,6 @@ if HARBOR_AVAILABLE:
             except Exception as exc:
                 exit_code = 1
                 stdout_text = str(exc)
-                # Try reading partial log written before failure
                 try:
                     cat_res = await self.exec_as_agent(
                         environment,
@@ -479,6 +497,15 @@ if HARBOR_AVAILABLE:
                     )
                     if cat_res.stdout:
                         stdout_text = cat_res.stdout
+                except Exception:
+                    pass
+            finally:
+                # Always remove uploaded auth.json cleanly after phase exits
+                try:
+                    await self.exec_as_root(
+                        environment,
+                        command=f"rm -f {shlex.quote(phase_auth_path)} {shlex.quote(prompt_path)}",
+                    )
                 except Exception:
                     pass
 
