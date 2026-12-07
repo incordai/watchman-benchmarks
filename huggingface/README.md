@@ -35,7 +35,8 @@ Every track enforces a strict 4-tier evidence taxonomy: `measured_component` | `
 - `datasets/memory_recall_tasks.json` — 30 multi-session coding memory, temporal superseding, lesson-avoidance, and session-handoff queries (evaluated live against production Rust `Inmem` HTTP `/v1/memory/search`: `100.0%` Recall@1, `100.0%` Recall@3, `100.0%` Temporal Supersede).
 - `datasets/security_attack_corpus.json` — 40 adversarial and benign developer security cases across 6 threat categories (deterministic Watchman guard unit benchmark: `100.0%` block, `0.0%` FPR, `0.0%` secret leak).
 - `datasets/audit_bug_corpus.json` — 20 multi-language production code defects (Rust, TypeScript, Python, Go, SQL).
-- `datasets/orchestration_tasks.json` — 25 multi-tier tasks with mid-run crash recovery checkpoints (1.0x equal input tokens routing simulation).
+- `datasets/orchestration_tasks.json` — 25 multi-tier tasks with mid-run crash recovery checkpoints (1.0x equal input tokens routing simulation; local or cloud Manthan routing + automatic cross-agent/provider fallback so work never stops).
+- `datasets/ecosystem_benchmarks.json` — Full 8-engine Incord benchmark catalog (`Watchman`, `Inmem`, `Inveda`, `Insi`, `Inagent`, `Incode`, `Inbrowse`, `Manthan`) mapped to flagship category baselines.
 - `datasets/coding_task_pairs.json` — 6-configuration Efficiency Leadership Matrix (50 tasks × 6 configs × 3 repeats = 900 isolated git-worktree runs).
 - `results/summary.json` — Reproducible `schema v1.1` benchmark results measured with `tiktoken:cl100k_base`.
 

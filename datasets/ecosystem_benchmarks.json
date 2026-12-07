@@ -23,9 +23,9 @@
     {
       "id": "orchestration",
       "engine": "Watchman Orchestrator + Manthan",
-      "title": "Orchestrator Intelligence & Smart Routing",
+      "title": "Orchestrator Intelligence, Local Routing & Agent Fallback",
       "status": "simulation",
-      "headline": "-64.92% modeled spend at 1.0x equal input tokens (0.582 -> 1.66 tasks/$) · -99.48% crash replay waste",
+      "headline": "Local/cloud Manthan routing + automatic agent/provider fallback (zero work stoppage) · -64.92% modeled spend at 1.0x equal tokens (0.582 -> 1.66 tasks/$) · -99.48% crash waste",
       "flagship_baselines": ["OpenAI Codex", "LiteLLM", "Portkey", "OpenRouter", "Cloudflare AI Gateway"],
       "live_head_to_head_status": "pending"
     },
