@@ -1,0 +1,32 @@
+name: Verify Watchman Benchmarks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install optional exact tokenizer
+        run: pip install tiktoken
+      - name: Run full reproducible benchmark suite
+        run: |
+          chmod +x reproduce.sh
+          ./reproduce.sh
+      - name: Validate summary.json schema and integrity
+        run: |
+          python -c "
+          import json
+          s = json.load(open('results/summary.json'))
+          assert s['schema_version'] == '1.0'
+          for track in ('token-efficiency', 'memory', 'security', 'auditing', 'orchestration', 'coding'):
+              assert track in s['tracks'], f'missing {track}'
+          assert s['headline_metrics']['security_secret_leak_rate_pct'] == 0.0
+          print('All benchmark tracks validated successfully.')
+          "

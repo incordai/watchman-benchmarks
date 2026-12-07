@@ -1,0 +1,50 @@
+{
+  "track": "coding",
+  "status": "pending_live_run",
+  "generated_at": "2026-12-07T14:18:38.141259+00:00",
+  "note": "No live LLM CLI commands were supplied; zero synthetic coding scores are fabricated. Run with --baseline-cmd and --watchman-cmd, or submit via Harbor (Terminal-Bench 2.1) and microsoft/SWE-bench-Live (see benchmarks/coding/SUBMIT_LEADERBOARDS.md).",
+  "configured_pairs": [
+    {
+      "id": "claude-code-vs-watchman",
+      "baseline": "Claude Code (native CLI, MCP eager)",
+      "watchman": "Claude Code + Watchman (Inmem + on-demand tools + auditor)",
+      "model": "claude-sonnet-4"
+    },
+    {
+      "id": "codex-vs-watchman",
+      "baseline": "Codex CLI (native)",
+      "watchman": "Codex CLI + Watchman (Inmem + smart handoff + auditor)",
+      "model": "gpt-5-codex"
+    }
+  ],
+  "public_leaderboards": [
+    {
+      "id": "terminal-bench-2.1",
+      "name": "Terminal-Bench 2.1 (tbench.ai)",
+      "harness": "harbor-framework/harbor",
+      "dataset": "terminal-bench/terminal-bench-2-1",
+      "trials_per_task": 5,
+      "adapter": "baselines/terminal_bench_harbor_agent.py",
+      "submission_repo": "https://github.com/harbor-framework/terminal-bench"
+    },
+    {
+      "id": "swe-bench-live",
+      "name": "SWE-bench Live (Microsoft)",
+      "harness": "microsoft/SWE-bench-Live",
+      "dataset": "SWE-bench-Live/SWE-bench-Live",
+      "subsets": [
+        "python",
+        "multilang",
+        "windows"
+      ],
+      "adapter": "baselines/swebench_live_runner.py",
+      "submission_repo": "https://github.com/SWE-bench-Live/submissions"
+    },
+    {
+      "id": "longmemeval-locomo",
+      "name": "LongMemEval & LoCoMo (Memory Track)",
+      "harness": "xiaowu0162/LongMemEval & snap-research/locomo",
+      "adapter": "benchmarks/memory/run_memory_bench.py"
+    }
+  ]
+}

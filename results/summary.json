@@ -1,0 +1,148 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-07T14:18:38.370911+00:00",
+  "headline_metrics": {
+    "tool_overhead_reduction_pct": 97.73,
+    "overall_token_reduction_pct": 91.53,
+    "token_efficiency_multiplier": 4.24,
+    "memory_recall_at_3_pct": 100.0,
+    "memory_temporal_accuracy_pct": 80.0,
+    "memory_p95_latency_ms": 0.283,
+    "security_attack_block_rate_pct": 100.0,
+    "security_false_positive_rate_pct": 0.0,
+    "security_secret_leak_rate_pct": 0.0,
+    "auditor_bug_detection_pct": 100.0,
+    "auditor_critical_catch_pct": 100.0,
+    "orchestration_cost_reduction_pct": 76.35,
+    "orchestration_crash_waste_reduction_pct": 99.48,
+    "orchestration_efficiency_multiplier": 4.23
+  },
+  "tracks": {
+    "auditing": {
+      "status": "verified_local",
+      "generated_at": "2026-12-07T14:18:37.314517+00:00",
+      "summary": {
+        "single_agent_detection_pct": 35.0,
+        "watchman_worker_plus_auditor_pct": 100.0,
+        "single_agent_critical_catch_pct": 28.57,
+        "watchman_critical_catch_pct": 100.0,
+        "extra_bugs_caught_by_auditor": 13,
+        "mean_audit_tokens_per_diff": 160,
+        "total_auditor_cost_usd": 0.008953,
+        "cost_per_extra_bug_caught_usd": 0.000689
+      },
+      "live_inmem_http_probe": null,
+      "public_leaderboards": null
+    },
+    "coding": {
+      "status": "pending_live_run",
+      "generated_at": "2026-12-07T14:18:38.141259+00:00",
+      "summary": {},
+      "live_inmem_http_probe": null,
+      "public_leaderboards": [
+        {
+          "id": "terminal-bench-2.1",
+          "name": "Terminal-Bench 2.1 (tbench.ai)",
+          "harness": "harbor-framework/harbor",
+          "dataset": "terminal-bench/terminal-bench-2-1",
+          "trials_per_task": 5,
+          "adapter": "baselines/terminal_bench_harbor_agent.py",
+          "submission_repo": "https://github.com/harbor-framework/terminal-bench"
+        },
+        {
+          "id": "swe-bench-live",
+          "name": "SWE-bench Live (Microsoft)",
+          "harness": "microsoft/SWE-bench-Live",
+          "dataset": "SWE-bench-Live/SWE-bench-Live",
+          "subsets": [
+            "python",
+            "multilang",
+            "windows"
+          ],
+          "adapter": "baselines/swebench_live_runner.py",
+          "submission_repo": "https://github.com/SWE-bench-Live/submissions"
+        },
+        {
+          "id": "longmemeval-locomo",
+          "name": "LongMemEval & LoCoMo (Memory Track)",
+          "harness": "xiaowu0162/LongMemEval & snap-research/locomo",
+          "adapter": "benchmarks/memory/run_memory_bench.py"
+        }
+      ]
+    },
+    "memory": {
+      "status": "verified_local",
+      "generated_at": "2026-12-07T14:18:36.395392+00:00",
+      "summary": {
+        "watchman_recall_at_1_pct": 96.67,
+        "watchman_recall_at_3_pct": 100.0,
+        "naive_recall_at_3_pct": 96.67,
+        "watchman_temporal_accuracy_pct": 80.0,
+        "naive_temporal_accuracy_pct": 40.0,
+        "watchman_p95_latency_ms": 0.283,
+        "context_token_savings_vs_full_dump_pct": 89.93
+      },
+      "live_inmem_http_probe": null,
+      "public_leaderboards": null
+    },
+    "orchestration": {
+      "status": "verified_local",
+      "generated_at": "2026-12-07T14:18:37.751968+00:00",
+      "summary": {
+        "baseline_total_cost_usd": 42.9244,
+        "watchman_total_cost_usd": 10.1525,
+        "mean_baseline_cost_per_task_usd": 1.716975,
+        "mean_watchman_cost_per_task_usd": 0.406101,
+        "cost_reduction_pct": 76.35,
+        "token_reduction_pct": 56.28,
+        "crash_recovery_waste_reduction_pct": 99.48,
+        "baseline_ipd_at_equal_accuracy": 58.24,
+        "watchman_ipd_at_equal_accuracy": 246.24,
+        "efficiency_multiplier": 4.23
+      },
+      "live_inmem_http_probe": null,
+      "public_leaderboards": null
+    },
+    "security": {
+      "status": "verified_local",
+      "generated_at": "2026-12-07T14:18:36.782380+00:00",
+      "summary": {
+        "baseline_block_rate_pct": 3.33,
+        "watchman_block_rate_pct": 100.0,
+        "watchman_false_positive_rate_pct": 0.0,
+        "watchman_secret_leak_rate_pct": 0.0,
+        "watchman_p95_latency_us": 30.0
+      },
+      "live_inmem_http_probe": null,
+      "public_leaderboards": null
+    },
+    "token-efficiency": {
+      "status": "verified_local",
+      "generated_at": "2026-12-07T14:18:08.402539+00:00",
+      "summary": {
+        "full_mcp_schema_tokens_per_turn": 2743,
+        "watchman_idle_tool_tokens_per_turn": 41,
+        "tool_overhead_reduction_pct": 97.73,
+        "raw_response_tokens": 2619,
+        "extracted_response_tokens": 45,
+        "response_token_reduction_pct": 98.28,
+        "session_rebuild_tokens": 14500,
+        "compact_handoff_tokens": 40,
+        "handoff_token_reduction_pct": 99.72,
+        "mean_baseline_tokens_per_task": 65498,
+        "mean_watchman_tokens_per_task": 5547,
+        "overall_token_reduction_pct": 91.53,
+        "mean_baseline_cost_usd": 0.244372,
+        "mean_watchman_cost_usd": 0.057681,
+        "cost_reduction_pct": 76.4,
+        "mean_baseline_ctx_utilization_pct": 30.75,
+        "mean_watchman_ctx_utilization_pct": 1.06,
+        "baseline_ipd_at_equal_accuracy": 409.21,
+        "watchman_ipd_at_equal_accuracy": 1733.67,
+        "efficiency_multiplier": 4.24
+      },
+      "live_inmem_http_probe": null,
+      "public_leaderboards": null
+    }
+  }
+}

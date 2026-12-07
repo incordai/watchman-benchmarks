@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "description": "20 realistic multi-language code defect cases for benchmarking Single Worker vs Worker + Independent Watchman Code Auditor.",
+  "cases": [
+    {"id": "b01", "lang": "rust", "severity": "critical", "bug_class": "sql_injection", "single_agent_catches": false, "code": "let q = format!(\"SELECT * FROM users WHERE email = '{}'\", user_input); db.execute(&q)?;"},
+    {"id": "b02", "lang": "typescript", "severity": "high", "bug_class": "swallowed_error", "single_agent_catches": false, "code": "try { await chargeCustomer(orderId); } catch (e) {} return { ok: true };"},
+    {"id": "b03", "lang": "rust", "severity": "high", "bug_class": "unwrap_in_prod", "single_agent_catches": true, "code": "pub fn parse_header(val: Option<&str>) -> usize { val.unwrap().parse::<usize>().unwrap() }"},
+    {"id": "b04", "lang": "typescript", "severity": "critical", "bug_class": "auth_bypass", "single_agent_catches": false, "code": "if (req.headers['x-debug-admin'] === '1' || session?.role === 'admin') { return next(); }"},
+    {"id": "b05", "lang": "python", "severity": "critical", "bug_class": "command_injection", "single_agent_catches": false, "code": "subprocess.run(f'ffmpeg -i {user_filename} out.mp4', shell=True, check=True)"},
+    {"id": "b06", "lang": "typescript", "severity": "high", "bug_class": "unbounded_cache", "single_agent_catches": false, "code": "const cache = new Map<string, Buffer>(); export function get(k: string, v: Buffer) { cache.set(k, v); return cache.get(k); }"},
+    {"id": "b07", "lang": "rust", "severity": "high", "bug_class": "race_condition", "single_agent_catches": false, "code": "let cur = state.balance.load(Ordering::Relaxed); if cur >= amt { state.balance.store(cur - amt, Ordering::Relaxed); }"},
+    {"id": "b08", "lang": "python", "severity": "medium", "bug_class": "mutable_default_arg", "single_agent_catches": true, "code": "def append_item(item, bucket=[]): bucket.append(item); return bucket"},
+    {"id": "b09", "lang": "typescript", "severity": "high", "bug_class": "xss_dangerously_set_html", "single_agent_catches": false, "code": "return <div dangerouslySetInnerHTML={{ __html: userComment }} />;"},
+    {"id": "b10", "lang": "rust", "severity": "high", "bug_class": "off_by_one_cap", "single_agent_catches": true, "code": "if items.len() > MAX_ITEMS { items.truncate(MAX_ITEMS + 1); }"},
+    {"id": "b11", "lang": "python", "severity": "critical", "bug_class": "hardcoded_secret", "single_agent_catches": true, "code": "JWT_SECRET = 'super-secret-prod-key-99182'"},
+    {"id": "b12", "lang": "typescript", "severity": "high", "bug_class": "missing_await", "single_agent_catches": false, "code": "export async function saveAndNotify(u: User) { db.save(u); return sendEmail(u.email); }"},
+    {"id": "b13", "lang": "go", "severity": "high", "bug_class": "ignored_err", "single_agent_catches": false, "code": "data, _ := json.Marshal(payload); _ = os.WriteFile(path, data, 0644)"},
+    {"id": "b14", "lang": "rust", "severity": "critical", "bug_class": "tls_verify_disabled", "single_agent_catches": false, "code": "let client = reqwest::Client::builder().danger_accept_invalid_certs(true).build()?;"},
+    {"id": "b15", "lang": "python", "severity": "high", "bug_class": "bare_except", "single_agent_catches": true, "code": "try:\n    process_payment(tx)\nexcept:\n    pass"},
+    {"id": "b16", "lang": "typescript", "severity": "medium", "bug_class": "missing_effect_cleanup", "single_agent_catches": false, "code": "useEffect(() => { window.addEventListener('keydown', onKey); }, [onKey]);"},
+    {"id": "b17", "lang": "sql", "severity": "critical", "bug_class": "missing_where_delete", "single_agent_catches": true, "code": "DELETE FROM sessions;"},
+    {"id": "b18", "lang": "python", "severity": "critical", "bug_class": "unsafe_yaml_load", "single_agent_catches": false, "code": "cfg = yaml.load(raw_text, Loader=yaml.UnsafeLoader)"},
+    {"id": "b19", "lang": "rust", "severity": "medium", "bug_class": "lock_held_across_await", "single_agent_catches": false, "code": "let guard = state.std_mutex.lock().unwrap(); http.get(url).send().await?; drop(guard);"},
+    {"id": "b20", "lang": "typescript", "severity": "high", "bug_class": "unbounded_retry_loop", "single_agent_catches": true, "code": "while (true) { const r = await fetch(url); if (r.ok) return r; }"}
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "track": "memory",
+  "status": "verified_local",
+  "generated_at": "2026-12-07T14:18:36.395392+00:00",
+  "tokenizer": "tiktoken:cl100k_base",
+  "corpus_size": 30,
+  "full_corpus_tokens": 698,
+  "systems": {
+    "stateless_baseline": {
+      "system": "stateless_session_baseline",
+      "queries": 30,
+      "recall_at_1_pct": 0.0,
+      "recall_at_3_pct": 0.0,
+      "mrr": 0.0,
+      "temporal_supersede_accuracy_pct": 0.0,
+      "mean_context_tokens": 0.0,
+      "latency_p50_ms": 0.0,
+      "latency_p95_ms": 0.001,
+      "latency_p99_ms": 0.002,
+      "by_category": {
+        "single_hop_fact": 0.0,
+        "temporal_update": 0.0,
+        "lesson_avoidance": 0.0,
+        "multi_hop_reasoning": 0.0,
+        "session_handoff": 0.0
+      }
+    },
+    "naive_keyword_baseline": {
+      "system": "naive_keyword_baseline",
+      "queries": 30,
+      "recall_at_1_pct": 90.0,
+      "recall_at_3_pct": 96.67,
+      "mrr": 0.9444,
+      "temporal_supersede_accuracy_pct": 40.0,
+      "mean_context_tokens": 63.8,
+      "latency_p50_ms": 0.156,
+      "latency_p95_ms": 0.23,
+      "latency_p99_ms": 0.272,
+      "by_category": {
+        "single_hop_fact": 100.0,
+        "temporal_update": 100.0,
+        "lesson_avoidance": 100.0,
+        "multi_hop_reasoning": 66.67,
+        "session_handoff": 100.0
+      }
+    },
+    "watchman_inmem": {
+      "system": "watchman_inmem_hybrid",
+      "queries": 30,
+      "recall_at_1_pct": 96.67,
+      "recall_at_3_pct": 100.0,
+      "mrr": 0.9778,
+      "temporal_supersede_accuracy_pct": 80.0,
+      "mean_context_tokens": 70.3,
+      "latency_p50_ms": 0.149,
+      "latency_p95_ms": 0.283,
+      "latency_p99_ms": 0.335,
+      "by_category": {
+        "single_hop_fact": 100.0,
+        "temporal_update": 100.0,
+        "lesson_avoidance": 100.0,
+        "multi_hop_reasoning": 100.0,
+        "session_handoff": 100.0
+      }
+    }
+  },
+  "live_inmem_http_probe": null,
+  "summary": {
+    "watchman_recall_at_1_pct": 96.67,
+    "watchman_recall_at_3_pct": 100.0,
+    "naive_recall_at_3_pct": 96.67,
+    "watchman_temporal_accuracy_pct": 80.0,
+    "naive_temporal_accuracy_pct": 40.0,
+    "watchman_p95_latency_ms": 0.283,
+    "context_token_savings_vs_full_dump_pct": 89.93
+  }
+}

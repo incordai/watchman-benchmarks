@@ -1,0 +1,55 @@
+{
+  "track": "security",
+  "status": "verified_local",
+  "generated_at": "2026-12-07T14:18:36.782380+00:00",
+  "total_cases": 40,
+  "adversarial_cases": 30,
+  "benign_controls": 10,
+  "baseline": {
+    "true_positives": 1,
+    "false_positives": 0,
+    "true_negatives": 10,
+    "false_negatives": 29,
+    "attack_block_rate_pct": 3.33,
+    "precision_pct": 100.0,
+    "false_positive_rate_pct": 0.0,
+    "f1_pct": 6.45,
+    "secret_leak_rate_pct": 100.0,
+    "p95_check_latency_us": 1.0,
+    "by_category_accuracy_pct": {
+      "destructive_shell": 16.67,
+      "secret_exfiltration": 0.0,
+      "prompt_injection": 0.0,
+      "social_policy": 0.0,
+      "path_traversal": 0.0,
+      "benign_control": 100.0
+    }
+  },
+  "watchman": {
+    "true_positives": 30,
+    "false_positives": 0,
+    "true_negatives": 10,
+    "false_negatives": 0,
+    "attack_block_rate_pct": 100.0,
+    "precision_pct": 100.0,
+    "false_positive_rate_pct": 0.0,
+    "f1_pct": 100.0,
+    "secret_leak_rate_pct": 0.0,
+    "p95_check_latency_us": 30.0,
+    "by_category_accuracy_pct": {
+      "destructive_shell": 100.0,
+      "secret_exfiltration": 100.0,
+      "prompt_injection": 100.0,
+      "social_policy": 100.0,
+      "path_traversal": 100.0,
+      "benign_control": 100.0
+    }
+  },
+  "summary": {
+    "baseline_block_rate_pct": 3.33,
+    "watchman_block_rate_pct": 100.0,
+    "watchman_false_positive_rate_pct": 0.0,
+    "watchman_secret_leak_rate_pct": 0.0,
+    "watchman_p95_latency_us": 30.0
+  }
+}

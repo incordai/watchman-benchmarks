@@ -1,0 +1,31 @@
+{
+  "version": "1.0",
+  "description": "25 multi-tier engineering tasks for benchmarking Frontier-Only vs Watchman Intelligent Model Routing and Checkpoint Crash Recovery.",
+  "tasks": [
+    {"id": "o01", "tier": "trivial", "title": "Rename CSS token across 2 components", "input_tokens": 18000, "output_tokens": 900, "crash_at_step": null},
+    {"id": "o02", "tier": "trivial", "title": "Format JSON fixture and sort keys", "input_tokens": 12000, "output_tokens": 600, "crash_at_step": null},
+    {"id": "o03", "tier": "trivial", "title": "Add missing TypeScript export to barrel file", "input_tokens": 15000, "output_tokens": 500, "crash_at_step": null},
+    {"id": "o04", "tier": "trivial", "title": "Fix typo in README badge link", "input_tokens": 10000, "output_tokens": 400, "crash_at_step": null},
+    {"id": "o05", "tier": "trivial", "title": "Extract helper constant for default timeout", "input_tokens": 16000, "output_tokens": 700, "crash_at_step": null},
+    {"id": "o06", "tier": "trivial", "title": "Add aria-label to icon button", "input_tokens": 14000, "output_tokens": 550, "crash_at_step": null},
+    {"id": "o07", "tier": "trivial", "title": "Bump crate patch version in Cargo.toml", "input_tokens": 11000, "output_tokens": 350, "crash_at_step": null},
+    {"id": "o08", "tier": "trivial", "title": "Add .gitignore pattern for local benchmark logs", "input_tokens": 9500, "output_tokens": 300, "crash_at_step": null},
+    {"id": "o09", "tier": "standard", "title": "Implement pagination query params on REST list endpoint", "input_tokens": 48000, "output_tokens": 2800, "crash_at_step": null},
+    {"id": "o10", "tier": "standard", "title": "Add Vitest unit tests for date range helper", "input_tokens": 42000, "output_tokens": 2400, "crash_at_step": null},
+    {"id": "o11", "tier": "standard", "title": "Wire dark mode toggle to localStorage persistence", "input_tokens": 39000, "output_tokens": 2100, "crash_at_step": null},
+    {"id": "o12", "tier": "standard", "title": "Add exponential backoff retry to HTTP webhook client", "input_tokens": 55000, "output_tokens": 3100, "crash_at_step": 0.6},
+    {"id": "o13", "tier": "standard", "title": "Parse CSV export with proper quote escaping", "input_tokens": 44000, "output_tokens": 2200, "crash_at_step": null},
+    {"id": "o14", "tier": "standard", "title": "Add rate-limit response headers to Axum middleware", "input_tokens": 52000, "output_tokens": 2900, "crash_at_step": null},
+    {"id": "o15", "tier": "standard", "title": "Implement keyboard Escape dismissal for slide-in overlay", "input_tokens": 41000, "output_tokens": 1900, "crash_at_step": null},
+    {"id": "o16", "tier": "standard", "title": "Add Prometheus latency histogram to search handler", "input_tokens": 47000, "output_tokens": 2600, "crash_at_step": null},
+    {"id": "o17", "tier": "standard", "title": "Filter archived projects out of workspace selector", "input_tokens": 36000, "output_tokens": 1800, "crash_at_step": null},
+    {"id": "o18", "tier": "standard", "title": "Validate webhook HMAC signature using constant-time compare", "input_tokens": 49000, "output_tokens": 2500, "crash_at_step": null},
+    {"id": "o19", "tier": "complex", "title": "Refactor async worker pool to eliminate deadlock under backpressure", "input_tokens": 115000, "output_tokens": 6400, "crash_at_step": 0.7},
+    {"id": "o20", "tier": "complex", "title": "Implement hybrid BM25 + dense vector reranker with temporal decay", "input_tokens": 130000, "output_tokens": 7800, "crash_at_step": 0.55},
+    {"id": "o21", "tier": "complex", "title": "Migrate OAuth2 PKCE broker to loopback server with token refresh lock", "input_tokens": 122000, "output_tokens": 6900, "crash_at_step": null},
+    {"id": "o22", "tier": "complex", "title": "Eliminate N+1 queries across multi-tenant analytics dashboard", "input_tokens": 108000, "output_tokens": 5800, "crash_at_step": null},
+    {"id": "o23", "tier": "architectural", "title": "Design & embed pure-Rust HTTP research crate inside memory daemon with zero OpenSSL", "input_tokens": 195000, "output_tokens": 11200, "crash_at_step": 0.75},
+    {"id": "o24", "tier": "architectural", "title": "Build multi-platform social growth engine with approval queue and 30s undo", "input_tokens": 180000, "output_tokens": 10500, "crash_at_step": 0.65},
+    {"id": "o25", "tier": "architectural", "title": "End-to-end zero-downtime SQLite WAL replication & crash recovery harness", "input_tokens": 210000, "output_tokens": 12400, "crash_at_step": 0.8}
+  ]
+}

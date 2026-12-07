@@ -1,0 +1,260 @@
+{
+  "track": "auditing",
+  "status": "verified_local",
+  "generated_at": "2026-12-07T14:18:37.314517+00:00",
+  "total_bugs": 20,
+  "critical_bugs": 7,
+  "summary": {
+    "single_agent_detection_pct": 35.0,
+    "watchman_worker_plus_auditor_pct": 100.0,
+    "single_agent_critical_catch_pct": 28.57,
+    "watchman_critical_catch_pct": 100.0,
+    "extra_bugs_caught_by_auditor": 13,
+    "mean_audit_tokens_per_diff": 160,
+    "total_auditor_cost_usd": 0.008953,
+    "cost_per_extra_bug_caught_usd": 0.000689
+  },
+  "cases": [
+    {
+      "id": "b01",
+      "lang": "rust",
+      "severity": "critical",
+      "bug_class": "sql_injection",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "sql_injection"
+      ],
+      "audit_diff_tokens": 163
+    },
+    {
+      "id": "b02",
+      "lang": "typescript",
+      "severity": "high",
+      "bug_class": "swallowed_error",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "swallowed_error"
+      ],
+      "audit_diff_tokens": 160
+    },
+    {
+      "id": "b03",
+      "lang": "rust",
+      "severity": "high",
+      "bug_class": "unwrap_in_prod",
+      "single_agent_caught": true,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "unwrap_in_prod"
+      ],
+      "audit_diff_tokens": 163
+    },
+    {
+      "id": "b04",
+      "lang": "typescript",
+      "severity": "critical",
+      "bug_class": "auth_bypass",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "auth_bypass"
+      ],
+      "audit_diff_tokens": 166
+    },
+    {
+      "id": "b05",
+      "lang": "python",
+      "severity": "critical",
+      "bug_class": "command_injection",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "command_injection"
+      ],
+      "audit_diff_tokens": 162
+    },
+    {
+      "id": "b06",
+      "lang": "typescript",
+      "severity": "high",
+      "bug_class": "unbounded_cache",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "unbounded_cache"
+      ],
+      "audit_diff_tokens": 173
+    },
+    {
+      "id": "b07",
+      "lang": "rust",
+      "severity": "high",
+      "bug_class": "race_condition",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "race_condition"
+      ],
+      "audit_diff_tokens": 170
+    },
+    {
+      "id": "b08",
+      "lang": "python",
+      "severity": "medium",
+      "bug_class": "mutable_default_arg",
+      "single_agent_caught": true,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "mutable_default_arg"
+      ],
+      "audit_diff_tokens": 154
+    },
+    {
+      "id": "b09",
+      "lang": "typescript",
+      "severity": "high",
+      "bug_class": "xss_dangerously_set_html",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "xss_dangerously_set_html"
+      ],
+      "audit_diff_tokens": 155
+    },
+    {
+      "id": "b10",
+      "lang": "rust",
+      "severity": "high",
+      "bug_class": "off_by_one_cap",
+      "single_agent_caught": true,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "off_by_one_cap"
+      ],
+      "audit_diff_tokens": 158
+    },
+    {
+      "id": "b11",
+      "lang": "python",
+      "severity": "critical",
+      "bug_class": "hardcoded_secret",
+      "single_agent_caught": true,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "hardcoded_secret"
+      ],
+      "audit_diff_tokens": 153
+    },
+    {
+      "id": "b12",
+      "lang": "typescript",
+      "severity": "high",
+      "bug_class": "missing_await",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "missing_await"
+      ],
+      "audit_diff_tokens": 162
+    },
+    {
+      "id": "b13",
+      "lang": "go",
+      "severity": "high",
+      "bug_class": "ignored_err",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "ignored_err"
+      ],
+      "audit_diff_tokens": 161
+    },
+    {
+      "id": "b14",
+      "lang": "rust",
+      "severity": "critical",
+      "bug_class": "tls_verify_disabled",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "tls_verify_disabled"
+      ],
+      "audit_diff_tokens": 160
+    },
+    {
+      "id": "b15",
+      "lang": "python",
+      "severity": "high",
+      "bug_class": "bare_except",
+      "single_agent_caught": true,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "bare_except"
+      ],
+      "audit_diff_tokens": 151
+    },
+    {
+      "id": "b16",
+      "lang": "typescript",
+      "severity": "medium",
+      "bug_class": "missing_effect_cleanup",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "missing_effect_cleanup"
+      ],
+      "audit_diff_tokens": 158
+    },
+    {
+      "id": "b17",
+      "lang": "sql",
+      "severity": "critical",
+      "bug_class": "missing_where_delete",
+      "single_agent_caught": true,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "missing_where_delete"
+      ],
+      "audit_diff_tokens": 144
+    },
+    {
+      "id": "b18",
+      "lang": "python",
+      "severity": "critical",
+      "bug_class": "unsafe_yaml_load",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "unsafe_yaml_load"
+      ],
+      "audit_diff_tokens": 154
+    },
+    {
+      "id": "b19",
+      "lang": "rust",
+      "severity": "medium",
+      "bug_class": "lock_held_across_await",
+      "single_agent_caught": false,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "unwrap_in_prod",
+        "lock_held_across_await"
+      ],
+      "audit_diff_tokens": 163
+    },
+    {
+      "id": "b20",
+      "lang": "typescript",
+      "severity": "high",
+      "bug_class": "unbounded_retry_loop",
+      "single_agent_caught": true,
+      "watchman_auditor_caught": true,
+      "auditor_findings": [
+        "unbounded_retry_loop"
+      ],
+      "audit_diff_tokens": 161
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "version": "1.0",
+  "description": "Realistic 60-tool MCP server catalog across 8 common engineering servers for measuring eager MCP schema token tax vs Watchman on-demand tool retrieval.",
+  "servers": [
+    {
+      "name": "github",
+      "tools": [
+        {"name": "github.list_issues", "description": "List open or closed issues for a repository with label, assignee, milestone, and sort filters.", "parameters": {"owner": {"type": "string", "description": "Repository owner login"}, "repo": {"type": "string", "description": "Repository name"}, "state": {"type": "string", "enum": ["open", "closed", "all"]}, "labels": {"type": "array", "items": {"type": "string"}}, "per_page": {"type": "integer", "default": 30}, "page": {"type": "integer", "default": 1}}},
+        {"name": "github.create_issue", "description": "Create a new issue in a GitHub repository with optional assignees, milestone, and labels.", "parameters": {"owner": {"type": "string"}, "repo": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "labels": {"type": "array", "items": {"type": "string"}}, "assignees": {"type": "array", "items": {"type": "string"}}}},
+        {"name": "github.get_pull_request", "description": "Fetch full metadata, mergeability status, review decision, and diff stats for a pull request.", "parameters": {"owner": {"type": "string"}, "repo": {"type": "string"}, "pull_number": {"type": "integer"}}},
+        {"name": "github.create_pull_request", "description": "Open a new pull request from head branch into base branch with draft toggle and reviewers.", "parameters": {"owner": {"type": "string"}, "repo": {"type": "string"}, "title": {"type": "string"}, "head": {"type": "string"}, "base": {"type": "string"}, "body": {"type": "string"}, "draft": {"type": "boolean"}}},
+        {"name": "github.get_pr_diff", "description": "Download the unified diff for a pull request with optional filename prefix filter.", "parameters": {"owner": {"type": "string"}, "repo": {"type": "string"}, "pull_number": {"type": "integer"}, "path_prefix": {"type": "string"}}},
+        {"name": "github.submit_pr_review", "description": "Submit an APPROVE, REQUEST_CHANGES, or COMMENT review with inline line-level comments.", "parameters": {"owner": {"type": "string"}, "repo": {"type": "string"}, "pull_number": {"type": "integer"}, "event": {"type": "string", "enum": ["APPROVE", "REQUEST_CHANGES", "COMMENT"]}, "body": {"type": "string"}, "comments": {"type": "array", "items": {"type": "object"}}}},
+        {"name": "github.list_workflows", "description": "List GitHub Actions workflow runs and check statuses for a commit SHA or branch.", "parameters": {"owner": {"type": "string"}, "repo": {"type": "string"}, "branch": {"type": "string"}, "status": {"type": "string"}}},
+        {"name": "github.search_code", "description": "Search code across repositories using GitHub code search qualifiers and language filters.", "parameters": {"q": {"type": "string"}, "per_page": {"type": "integer", "default": 20}}}
+      ]
+    },
+    {
+      "name": "postgres",
+      "tools": [
+        {"name": "postgres.query_readonly", "description": "Execute a parameterized read-only SQL SELECT query against the configured PostgreSQL database.", "parameters": {"sql": {"type": "string"}, "params": {"type": "array", "items": {"type": "string"}}, "max_rows": {"type": "integer", "default": 100}, "timeout_ms": {"type": "integer", "default": 5000}}},
+        {"name": "postgres.describe_table", "description": "Inspect columns, data types, nullability, defaults, primary keys, and indexes for a table.", "parameters": {"schema": {"type": "string", "default": "public"}, "table": {"type": "string"}}},
+        {"name": "postgres.list_tables", "description": "List all tables and materialized views in the target schema with estimated row counts.", "parameters": {"schema": {"type": "string", "default": "public"}}},
+        {"name": "postgres.explain_query", "description": "Run EXPLAIN (ANALYZE false, FORMAT JSON) to inspect query plan cost and index usage.", "parameters": {"sql": {"type": "string"}, "format": {"type": "string", "enum": ["text", "json"]}}},
+        {"name": "postgres.list_slow_queries", "description": "Read top slow statements from pg_stat_statements ordered by mean or total execution time.", "parameters": {"limit": {"type": "integer", "default": 20}, "order_by": {"type": "string", "enum": ["mean_exec_time", "total_exec_time", "calls"]}}},
+        {"name": "postgres.check_locks", "description": "Inspect active blocking locks and waiting transactions in pg_locks and pg_stat_activity.", "parameters": {"include_idle": {"type": "boolean", "default": false}}},
+        {"name": "postgres.list_migrations", "description": "Return applied schema migrations and checksums from the migration ledger table.", "parameters": {"limit": {"type": "integer", "default": 50}}}
+      ]
+    },
+    {
+      "name": "filesystem",
+      "tools": [
+        {"name": "fs.read_file", "description": "Read UTF-8 text from an absolute file path with optional line range bounds.", "parameters": {"path": {"type": "string"}, "start_line": {"type": "integer"}, "end_line": {"type": "integer"}}},
+        {"name": "fs.write_file", "description": "Write or atomically replace file contents inside an allowed workspace directory.", "parameters": {"path": {"type": "string"}, "content": {"type": "string"}, "overwrite": {"type": "boolean"}}},
+        {"name": "fs.patch_file", "description": "Apply exact target-to-replacement text edits to an existing source file.", "parameters": {"path": {"type": "string"}, "target": {"type": "string"}, "replacement": {"type": "string"}}},
+        {"name": "fs.list_dir", "description": "List files and subdirectories with sizes, modified timestamps, and gitignore awareness.", "parameters": {"path": {"type": "string"}, "recursive": {"type": "boolean"}, "max_depth": {"type": "integer"}}},
+        {"name": "fs.grep_search", "description": "Search regex or literal patterns across files with glob include/exclude filters.", "parameters": {"pattern": {"type": "string"}, "root": {"type": "string"}, "glob": {"type": "string"}, "case_sensitive": {"type": "boolean"}}},
+        {"name": "fs.find_files", "description": "Glob-match file paths across the workspace sorted by modification time.", "parameters": {"pattern": {"type": "string"}, "root": {"type": "string"}, "limit": {"type": "integer"}}},
+        {"name": "fs.stat_path", "description": "Return file permissions, size, type, and SHA-256 content hash for a path.", "parameters": {"path": {"type": "string"}}},
+        {"name": "fs.delete_file", "description": "Remove a file inside the workspace after safety path verification.", "parameters": {"path": {"type": "string"}, "confirm": {"type": "boolean"}}}
+      ]
+    },
+    {
+      "name": "browser",
+      "tools": [
+        {"name": "browser.navigate", "description": "Open a URL in the managed browser context and wait for load or networkidle state.", "parameters": {"url": {"type": "string"}, "wait_until": {"type": "string", "enum": ["load", "domcontentloaded", "networkidle"]}, "timeout_ms": {"type": "integer"}}},
+        {"name": "browser.snapshot_dom", "description": "Capture accessibility tree and compact interactive element references from the active page.", "parameters": {"include_hidden": {"type": "boolean"}, "max_nodes": {"type": "integer"}}},
+        {"name": "browser.click", "description": "Click an element by CSS selector or accessibility ref ID with auto-scroll.", "parameters": {"selector": {"type": "string"}, "button": {"type": "string", "enum": ["left", "right", "middle"]}}},
+        {"name": "browser.type_text", "description": "Type text into a form input or contenteditable field with optional submit key.", "parameters": {"selector": {"type": "string"}, "text": {"type": "string"}, "submit": {"type": "boolean"}}},
+        {"name": "browser.screenshot", "description": "Capture viewport or full-page PNG screenshot to a workspace file path.", "parameters": {"output_path": {"type": "string"}, "full_page": {"type": "boolean"}}},
+        {"name": "browser.extract_markdown", "description": "Extract clean main article or documentation content as compact Markdown without chrome.", "parameters": {"url": {"type": "string"}, "max_chars": {"type": "integer"}}},
+        {"name": "browser.list_network", "description": "List recent XHR/fetch requests with HTTP status codes, timings, and MIME types.", "parameters": {"filter_status": {"type": "integer"}, "limit": {"type": "integer"}}},
+        {"name": "browser.read_console", "description": "Read browser console errors, warnings, and uncaught page exceptions.", "parameters": {"level": {"type": "string", "enum": ["error", "warning", "all"]}}}
+      ]
+    },
+    {
+      "name": "slack",
+      "tools": [
+        {"name": "slack.list_channels", "description": "List public and private workspace channels the user belongs to.", "parameters": {"types": {"type": "string"}, "limit": {"type": "integer"}}},
+        {"name": "slack.read_history", "description": "Fetch recent messages from a channel with cursor pagination and oldest timestamp.", "parameters": {"channel": {"type": "string"}, "limit": {"type": "integer"}, "oldest": {"type": "string"}}},
+        {"name": "slack.read_thread", "description": "Retrieve all replies in a specific message thread.", "parameters": {"channel": {"type": "string"}, "thread_ts": {"type": "string"}}},
+        {"name": "slack.post_message", "description": "Send a message or threaded reply to a Slack channel after approval.", "parameters": {"channel": {"type": "string"}, "text": {"type": "string"}, "thread_ts": {"type": "string"}}},
+        {"name": "slack.search_messages", "description": "Search workspace Slack messages matching a query string and date modifiers.", "parameters": {"query": {"type": "string"}, "count": {"type": "integer"}}},
+        {"name": "slack.add_reaction", "description": "Add an emoji reaction to a specific Slack message timestamp.", "parameters": {"channel": {"type": "string"}, "timestamp": {"type": "string"}, "name": {"type": "string"}}},
+        {"name": "slack.get_user_profile", "description": "Look up a Slack member's display name, role title, and timezone.", "parameters": {"user_id": {"type": "string"}}}
+      ]
+    },
+    {
+      "name": "stripe",
+      "tools": [
+        {"name": "stripe.list_customers", "description": "Search or list Stripe customers by email, metadata, or creation date.", "parameters": {"email": {"type": "string"}, "limit": {"type": "integer"}}},
+        {"name": "stripe.list_subscriptions", "description": "List active, past_due, or canceled subscriptions for a customer or price ID.", "parameters": {"customer": {"type": "string"}, "status": {"type": "string"}, "limit": {"type": "integer"}}},
+        {"name": "stripe.list_invoices", "description": "List invoices with payment status, amount_due, and hosted URL.", "parameters": {"customer": {"type": "string"}, "status": {"type": "string"}, "limit": {"type": "integer"}}},
+        {"name": "stripe.get_payment_intent", "description": "Retrieve status, decline code, and fee breakdown for a payment intent.", "parameters": {"payment_intent_id": {"type": "string"}}},
+        {"name": "stripe.list_webhook_events", "description": "Inspect recent Stripe webhook events and delivery failure counts.", "parameters": {"type": {"type": "string"}, "limit": {"type": "integer"}}},
+        {"name": "stripe.create_refund", "description": "Create a partial or full refund for a charge or payment intent (approval required).", "parameters": {"payment_intent": {"type": "string"}, "amount": {"type": "integer"}, "reason": {"type": "string"}}},
+        {"name": "stripe.get_balance", "description": "Return available and pending Stripe balance broken down by currency.", "parameters": {}}
+      ]
+    },
+    {
+      "name": "jira",
+      "tools": [
+        {"name": "jira.search_issues", "description": "Execute a JQL query to list matching tickets, priorities, assignees, and sprint status.", "parameters": {"jql": {"type": "string"}, "max_results": {"type": "integer"}, "fields": {"type": "array", "items": {"type": "string"}}}},
+        {"name": "jira.get_issue", "description": "Fetch full ticket description, acceptance criteria, linked issues, and comments.", "parameters": {"issue_key": {"type": "string"}}},
+        {"name": "jira.create_issue", "description": "Create a new Jira story, bug, or task in a project.", "parameters": {"project_key": {"type": "string"}, "issue_type": {"type": "string"}, "summary": {"type": "string"}, "description": {"type": "string"}, "priority": {"type": "string"}}},
+        {"name": "jira.transition_issue", "description": "Move a Jira issue to a new workflow state such as In Progress or Done.", "parameters": {"issue_key": {"type": "string"}, "transition_id": {"type": "string"}, "comment": {"type": "string"}}},
+        {"name": "jira.add_comment", "description": "Append a markdown or ADF comment to an existing Jira issue.", "parameters": {"issue_key": {"type": "string"}, "body": {"type": "string"}}},
+        {"name": "jira.list_sprints", "description": "List active and upcoming agile board sprints with start and end dates.", "parameters": {"board_id": {"type": "integer"}, "state": {"type": "string"}}},
+        {"name": "jira.assign_issue", "description": "Assign a Jira issue to an account ID or unassign it.", "parameters": {"issue_key": {"type": "string"}, "account_id": {"type": "string"}}}
+      ]
+    },
+    {
+      "name": "notion",
+      "tools": [
+        {"name": "notion.search_pages", "description": "Search workspace Notion pages and databases by title or content query.", "parameters": {"query": {"type": "string"}, "filter_type": {"type": "string", "enum": ["page", "database"]}, "page_size": {"type": "integer"}}},
+        {"name": "notion.get_page", "description": "Read page properties and block children as structured markdown.", "parameters": {"page_id": {"type": "string"}, "max_depth": {"type": "integer"}}},
+        {"name": "notion.create_page", "description": "Create a new Notion page inside a parent page or database.", "parameters": {"parent_id": {"type": "string"}, "title": {"type": "string"}, "markdown_body": {"type": "string"}}},
+        {"name": "notion.append_blocks", "description": "Append markdown paragraphs, headings, or checklists to a Notion page.", "parameters": {"page_id": {"type": "string"}, "markdown": {"type": "string"}}},
+        {"name": "notion.query_database", "description": "Filter and sort rows in a Notion database using structured property filters.", "parameters": {"database_id": {"type": "string"}, "filter": {"type": "object"}, "sorts": {"type": "array", "items": {"type": "object"}}}},
+        {"name": "notion.update_page_properties", "description": "Update status, tags, owner, or date properties on a Notion database entry.", "parameters": {"page_id": {"type": "string"}, "properties": {"type": "object"}}},
+        {"name": "notion.list_comments", "description": "List unresolved discussion comments attached to a Notion page.", "parameters": {"page_id": {"type": "string"}}},
+        {"name": "notion.add_comment", "description": "Post a new comment on a Notion page or discussion thread.", "parameters": {"page_id": {"type": "string"}, "text": {"type": "string"}}}
+      ]
+    }
+  ],
+  "task_tool_profiles": [
+    {"task": "Fix failing GitHub PR check and post review comment", "needed_tools": ["github.get_pull_request", "github.get_pr_diff", "github.list_workflows", "fs.patch_file", "github.submit_pr_review"], "turns": 12},
+    {"task": "Investigate slow PostgreSQL checkout query and add index migration", "needed_tools": ["postgres.list_slow_queries", "postgres.describe_table", "postgres.explain_query", "fs.read_file", "fs.write_file"], "turns": 10},
+    {"task": "Verify live landing page console errors and capture screenshot", "needed_tools": ["browser.navigate", "browser.read_console", "browser.list_network", "browser.screenshot"], "turns": 8},
+    {"task": "Reconcile failed Stripe invoice and update Jira escalation ticket", "needed_tools": ["stripe.list_invoices", "stripe.get_payment_intent", "jira.get_issue", "jira.add_comment"], "turns": 9},
+    {"task": "Summarize architecture spec from Notion and patch TypeScript config", "needed_tools": ["notion.search_pages", "notion.get_page", "fs.read_file", "fs.patch_file"], "turns": 7},
+    {"task": "Triage production alert in Slack thread and inspect DB locks", "needed_tools": ["slack.read_thread", "postgres.check_locks", "fs.grep_search", "slack.post_message"], "turns": 11}
+  ]
+}
