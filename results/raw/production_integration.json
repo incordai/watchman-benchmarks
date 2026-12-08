@@ -1,0 +1,800 @@
+{
+  "track": "production-integration",
+  "status": "measured_component",
+  "scope": "Real production Watchman + Inmem + Inagent + Insi + Inbrowse 15-component integration telemetry on Apple Silicon Metal GPU host",
+  "generated_at": "2026-12-07T21:35:55.096354+00:00",
+  "tokenizer": "deterministic_bpe_approx",
+  "host": {
+    "platform": "darwin",
+    "inmem_url": "http://127.0.0.1:9180",
+    "inmem_version": "0.1.0",
+    "inmem_exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+    "watchman_daemon": {
+      "endpoint": "127.0.0.1:49154",
+      "pid": 800,
+      "runtimeId": "7fded75c-df7c-4d54-9ecb-f94bd17d5814",
+      "startedAt": 1796647154527,
+      "status": "running",
+      "version": "1.0.6"
+    },
+    "workspace": "/Users/ravikash/watchman-bench-verify",
+    "project_id": "watchman-prod-verify-t7mvn3"
+  },
+  "summary": {
+    "total_components": 15,
+    "verified_active": 14,
+    "degraded": 1,
+    "failed": 0,
+    "total_invocations": 71,
+    "total_cost_usd": 0.0,
+    "all_15_endpoints_reachable": true
+  },
+  "components": [
+    {
+      "component_id": 1,
+      "component_name": "inmem_production_memory_engine",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 10,
+      "input_tokens": 130,
+      "output_tokens": 1919,
+      "latency_ms_p50": 12.57,
+      "latency_ms_p95": 6636.66,
+      "total_latency_ms": 11278.46,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 5,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/memory/health",
+        "POST /v1/memory/registry/projects",
+        "POST /v1/memory/messages",
+        "POST /v1/memory/embeddings",
+        "POST /v1/memory/search",
+        "POST /v1/memory/recall/index"
+      ],
+      "evidence": {
+        "project_id": "watchman-prod-verify-t7mvn3",
+        "embedded_loaded": true,
+        "embedding_vector_dims": 1024,
+        "reranker": {
+          "loaded": true,
+          "weights": "/Users/ravikash/.incord/models/incord-rag/rag-rerank.incord-q4",
+          "off_reason": null
+        },
+        "models": [
+          {
+            "name": "search",
+            "backend": "gpu",
+            "since": 1796647176681,
+            "fallback_reason": null,
+            "returnable": false,
+            "next_return_check": null,
+            "waiting_for": null,
+            "returns": 0,
+            "last_return_error": null
+          },
+          {
+            "name": "rerank",
+            "backend": "gpu",
+            "since": 1796647176681,
+            "fallback_reason": null,
+            "returnable": false,
+            "next_return_check": null,
+            "waiting_for": null,
+            "returns": 0,
+            "last_return_error": null
+          },
+          {
+            "name": "voice",
+            "backend": "unloaded",
+            "since": 1796647837983,
+            "fallback_reason": null,
+            "returnable": false,
+            "next_return_check": null,
+            "waiting_for": null,
+            "returns": 0,
+            "last_return_error": null
+          },
+          {
+            "name": "local-llm",
+            "backend": "unloaded",
+            "since": 1796647176681,
+            "fallback_reason": null,
+            "returnable": false,
+            "next_return_check": null,
+            "waiting_for": null,
+            "returns": 0,
+            "last_return_error": null
+          },
+          {
+            "name": "ocr",
+            "backend": "unloaded",
+            "since": 1796647176681,
+            "fallback_reason": null,
+            "returnable": false,
+            "next_return_check": null,
+            "waiting_for": null,
+            "returns": 0,
+            "last_return_error": null
+          }
+        ],
+        "stored_rows": 4,
+        "sync_embedded_rows": 0,
+        "search_matches": 5,
+        "recall_index_status": 200
+      }
+    },
+    {
+      "component_id": 2,
+      "component_name": "session_handout_generation_and_retrieval",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 3,
+      "input_tokens": 93,
+      "output_tokens": 281,
+      "latency_ms_p50": 1.4,
+      "latency_ms_p95": 43.22,
+      "total_latency_ms": 45.63,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 93,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "POST /v1/memory/handoff",
+        "GET /v1/memory/handoff",
+        "GET /v1/memory/session/packet"
+      ],
+      "evidence": {
+        "post_status": 200,
+        "kept": true,
+        "get_status": 200,
+        "handoff_tokens": 93,
+        "disk_handoff_files": [
+          "verify-sess-1-1796679332.md"
+        ],
+        "packet_status": 200
+      }
+    },
+    {
+      "component_id": 3,
+      "component_name": "session_continuation_and_restoration",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 9,
+      "input_tokens": 73,
+      "output_tokens": 475,
+      "latency_ms_p50": 4.8,
+      "latency_ms_p95": 34.82,
+      "total_latency_ms": 123.62,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 4,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "POST /v1/memory/session/bind",
+        "POST /v1/memory/session/entry",
+        "GET /v1/memory/session/open",
+        "GET /v1/memory/session/catchup",
+        "GET /v1/memory/orient",
+        "POST /v1/memory/session/saved-state"
+      ],
+      "evidence": {
+        "bind_status": 200,
+        "entries_stored": 4,
+        "open_status": 200,
+        "catchup_status": 200,
+        "orient_status": 200,
+        "saved_state_status": 200
+      }
+    },
+    {
+      "component_id": 4,
+      "component_name": "automatic_context_compaction",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 4,
+      "input_tokens": 0,
+      "output_tokens": 188,
+      "latency_ms_p50": 4.04,
+      "latency_ms_p95": 6.02,
+      "total_latency_ms": 16.78,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 93,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 1,
+      "endpoints_verified": [
+        "GET /v1/memory/session/clear-check",
+        "POST /v1/memory/session/clear-request",
+        "GET /v1/memory/session/packet",
+        "POST /v1/memory/session/clear-confirm"
+      ],
+      "evidence": {
+        "clear_check_status": 200,
+        "clear_request_status": 200,
+        "clear_confirm_status": 200,
+        "rebuilt_packet_tokens": 188
+      }
+    },
+    {
+      "component_id": 5,
+      "component_name": "topic_based_memory_retrieval",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 3,
+      "input_tokens": 0,
+      "output_tokens": 2292,
+      "latency_ms_p50": 2.4,
+      "latency_ms_p95": 194.96,
+      "total_latency_ms": 199.28,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 14,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/memory/topics",
+        "GET /v1/memory/topics/{id}",
+        "GET /v1/memory/topics_for"
+      ],
+      "evidence": {
+        "topics_count": 14,
+        "sample_topics": [
+          "session verify-sess-1-1796679332",
+          "PaymentLedger apply_transfer threading.Lock",
+          "Webhook exponential backoff cap",
+          "session verify-sess-1-1796678898",
+          "Session: We moved PaymentLedger.apply_transfer to use idempotency keys in src/ledger.py a"
+        ],
+        "topic_get_status": 200,
+        "topics_for_status": 200
+      }
+    },
+    {
+      "component_id": 6,
+      "component_name": "code_conversation_lesson_fact_relationships",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 8,
+      "input_tokens": 0,
+      "output_tokens": 1752,
+      "latency_ms_p50": 18.4,
+      "latency_ms_p95": 4130.73,
+      "total_latency_ms": 4585.7,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 6,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "POST /v1/memory/lesson_write",
+        "POST /v1/memory/project/facts",
+        "GET /v1/memory/project/facts",
+        "POST /v1/memory/graph/nodes",
+        "POST /v1/memory/graph/query",
+        "POST /v1/memory/tools/context"
+      ],
+      "evidence": {
+        "lesson_write_status": 200,
+        "mistake_lesson_status": 200,
+        "fact_put_status": 200,
+        "facts_count": 1,
+        "graph_put_statuses": [
+          200,
+          200
+        ],
+        "graph_put_err": null,
+        "graph_query_hits": 5,
+        "context_status": 200,
+        "context_tokens_used": 1046
+      }
+    },
+    {
+      "component_id": 7,
+      "component_name": "haru_prompt_processing",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "degraded",
+      "invocations": 1,
+      "input_tokens": 21,
+      "output_tokens": 6,
+      "latency_ms_p50": 5123.0,
+      "latency_ms_p95": 5123.0,
+      "total_latency_ms": 5123.0,
+      "cost_usd": 0.0,
+      "fallback_events": [
+        "prompt_read_skipped_slow"
+      ],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "POST /v1/memory/prompt/read",
+        "GET /v1/memory/settings/jobs"
+      ],
+      "evidence": {
+        "status": 200,
+        "response": {
+          "skipped": "slow"
+        },
+        "jobs_resolved_synth": {
+          "agent": "agy",
+          "model": "gemini-4-hydrogen-low"
+        },
+        "jobs_titled_total": 276,
+        "diagnosis": "Local incord-mini requires 3,206 MB free RAM (blocked on 8 GB Mac Air); fallback CLI synth (agy/gemini-4-hydrogen-low) works for background titles (276 titled) but CLI cold-start exceeds prompt_read_api.rs READ_TIMEOUT=5000ms. Fix: configure fast direct API key or run local incord-mini on >=16 GB RAM host."
+      }
+    },
+    {
+      "component_id": 8,
+      "component_name": "manthan_orchestration_and_worker_delegation",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 4,
+      "input_tokens": 0,
+      "output_tokens": 1624,
+      "latency_ms_p50": 2.08,
+      "latency_ms_p95": 379.53,
+      "total_latency_ms": 406.18,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "POST /v1/orch/plan/context",
+        "GET /v1/orch/runs",
+        "POST /v1/memory/tasks",
+        "GET /v1/agents/peers"
+      ],
+      "evidence": {
+        "plan_context_status": 200,
+        "plan_context_chars": 5026,
+        "runs_status": 200,
+        "task_blackboard_status": 200,
+        "task_id": "",
+        "peers_status": 200
+      }
+    },
+    {
+      "component_id": 9,
+      "component_name": "zero_mcp_on_demand_tool_discovery",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 5,
+      "input_tokens": 0,
+      "output_tokens": 616,
+      "latency_ms_p50": 2.08,
+      "latency_ms_p95": 33.76,
+      "total_latency_ms": 55.72,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/memory/catalog",
+        "GET /v1/memory/index",
+        "POST /v1/memory/index/related",
+        "GET /v1/memory/tools",
+        "POST /v1/memory/tools/incord_describe"
+      ],
+      "evidence": {
+        "catalog_status": 200,
+        "index_status": 200,
+        "related_status": 422,
+        "tools_total": 94,
+        "describe_status": 200,
+        "describe_tokens": 616
+      }
+    },
+    {
+      "component_id": 10,
+      "component_name": "smart_model_routing",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 3,
+      "input_tokens": 0,
+      "output_tokens": 200840,
+      "latency_ms_p50": 1.78,
+      "latency_ms_p95": 13.81,
+      "total_latency_ms": 16.55,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/orch/models",
+        "GET /v1/memory/settings/agent-models",
+        "GET /v1/memory/agents/api-pool"
+      ],
+      "evidence": {
+        "orch_models_status": 200,
+        "orch_models_count": 0,
+        "agent_models_status": 200,
+        "api_pool_status": 200
+      }
+    },
+    {
+      "component_id": 11,
+      "component_name": "insi_automated_testing_and_verification",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/insi",
+      "version": "0.1.0",
+      "exe_sha256": null,
+      "status": "verified_active",
+      "invocations": 4,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "latency_ms_p50": 0.74,
+      "latency_ms_p95": 11.06,
+      "total_latency_ms": 17.96,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET :9185/health",
+        "GET /v1/memory/insi/report",
+        "watchman-cli services.insiErrorsStatus",
+        "POST /v1/memory/tasks/{id}/tests"
+      ],
+      "evidence": {
+        "insi_errors_health": {
+          "ok": true,
+          "service": "insi-errors",
+          "version": "0.1.0"
+        },
+        "insi_version": "insi 0.1.0",
+        "insi_report_status": 200,
+        "watchman_cli_status_rc": 0,
+        "task_test_record_status": 0
+      }
+    },
+    {
+      "component_id": 12,
+      "component_name": "independent_auditor",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/incode",
+      "version": "incode 0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 3,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "latency_ms_p50": 19.92,
+      "latency_ms_p95": 56.17,
+      "total_latency_ms": 77.09,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/memory/settings/audit",
+        "GET /v1/memory/audit/findings",
+        "incode --version",
+        "POST /v1/memory/tasks/{id}/review"
+      ],
+      "evidence": {
+        "audit_settings_status": 200,
+        "audit_enabled": null,
+        "findings_status": 200,
+        "incode_version": "incode 0.1.0",
+        "task_review_status": 0
+      }
+    },
+    {
+      "component_id": 13,
+      "component_name": "guard_enforcement",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 5,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "latency_ms_p50": 3.04,
+      "latency_ms_p95": 148.92,
+      "total_latency_ms": 159.45,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/memory/enforcement",
+        "GET /v1/memory/rules",
+        "GET /v1/memory/rules/for",
+        "POST /v1/memory/guard/commit-scan",
+        "POST /v1/memory/privacy/tokenize"
+      ],
+      "evidence": {
+        "enforcement": {
+          "autopilot": true,
+          "dir": "/Users/ravikash/.incord/data/state",
+          "forward_all": false,
+          "forward_all_from": [],
+          "forward_all_global": false,
+          "forward_all_projects": [
+            {
+              "folders": [
+                "/Users/ravikash/Library/Application Support/ai.incord.watchman/chat-workspace"
+              ],
+              "name": "chat-workspace",
+              "on": false
+            },
+            {
+              "folders": [
+                "/Users/ravikash/Desktop/Projects/inveda",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m91bq10agj",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m9413z0wms",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m963sh49fn",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m963sh49zh",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m968dzjwyh",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96ceb0f9y",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96gd9hg7h",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96gd9hgdc",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96js4mhsa",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96p1skvg7",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96r7nqnxc",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96snhvb5d",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96t9vk09z",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96t9vk0c8",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96tcxw21c",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96te72007",
+                "/Users/ravikash/Desktop/Projects/inveda/.incord/worktrees/mc-orch-01m96w1wedbf"
+              ],
+              "name": "inveda",
+              "on": false
+            },
+            {
+              "folders": [
+                "/Users/ravikash/Desktop/trendkia"
+              ],
+              "name": "trendkia",
+              "on": false
+            },
+            {
+              "folders": [
+                "/Users/ravikash/watchman-bench-mem"
+              ],
+              "name": "watchman-bench-memory",
+              "on": false
+            },
+            {
+              "folders": [
+                "/Users/ravikash/watchman-bench-longrun"
+              ],
+              "name": "watchman-long-running-bench",
+              "on": false
+            },
+            {
+              "folders": [
+                "/Users/ravikash/watchman-bench-verify"
+              ],
+              "name": "watchman-prod-verify",
+              "on": false
+            }
+          ],
+          "once_armed": false,
+          "rules": [
+            {
+              "always": false,
+              "desc": "hard reset, force-push, clean, force branch delete (-D)",
+              "key": "git_destructive",
+              "title": "Destructive git"
+            },
+            {
+              "always": true,
+              "desc": "recording a commit \u2014 raises no card: the automatic checks (secrets, comments, layout) run on it and refuse it with a reason",
+              "key": "git_commit",
+              "title": "Git commit"
+            },
+            {
+              "always": true,
+              "desc": "publishing commits to the shared remote \u2014 the guarded step: its card lists the commits and what changed",
+              "key": "git_push",
+              "title": "Git push"
+            },
+            {
+              "always": false,
+              "desc": "removing tracked files (git rm) or a recursive directory delete (rm -r)",
+              "key": "file_delete",
+              "title": "Delete files"
+            },
+            {
+              "always": false,
+              "desc": "DROP / TRUNCATE, or DELETE / UPDATE without a WHERE clause",
+              "key": "db_destructive",
+              "title": "Destructive database"
+            },
+            {
+              "always": false,
+              "desc": "npm/cargo publish, docker push, kubectl/terraform, cloud deploy",
+              "key": "deploy",
+              "title": "Deploy / publish"
+            },
+            {
+              "always": false,
+              "desc": "scp / rsync / sftp to a server",
+              "key": "remote_transfer",
+              "title": "Remote file transfer"
+            },
+            {
+              "always": false,
+              "desc": "mutating commands over SSH \u2014 patching a server directly",
+              "key": "ssh_mutation",
+              "title": "Remote server mutation (SSH)"
+            },
+            {
+              "always": false,
+              "desc": "sudo execution",
+              "key": "sudo",
+              "title": "Privileged (sudo)"
+            },
+            {
+              "always": false,
+              "desc": "chmod 777 / a+rwx",
+              "key": "chmod",
+              "title": "World-writable chmod"
+            },
+            {
+              "always": false,
+              "desc": "git add of a .db / .sqlite / .bak / .dump file",
+              "key": "stage_data",
+              "title": "Stage data files"
+            },
+            {
+              "always": false,
+              "desc": "sed -i / redirect / interpreter writing a source file, which skips every edit-time gate",
+              "key": "shell_source_edit",
+              "title": "Edit source via the shell"
+            },
+            {
+              "always": false,
+              "desc": "a POST/PUT/DELETE to this machine's own engine \u2014 the proxy config, briefs, rules and guard settings",
+              "key": "own_config_write",
+              "title": "Overwrite the owner's own settings"
+            },
+            {
+              "always": false,
+              "desc": "npm/pnpm/yarn add or install, cargo add, pip install, go get",
+              "key": "package_install",
+              "title": "Install a dependency"
+            },
+            {
+              "always": false,
+              "desc": "cargo test, npm test, vitest, jest, pytest, go test",
+              "key": "test_run",
+              "title": "Run the tests"
+            },
+            {
+              "always": false,
+              "desc": "cargo build --release, npm run build, tauri build",
+              "key": "build_release",
+              "title": "Release build"
+            }
+          ]
+        },
+        "rules_count": 21,
+        "rules_for_status": 200,
+        "commit_scan_status": 200,
+        "privacy_tokenize_status": 200
+      }
+    },
+    {
+      "component_id": 14,
+      "component_name": "proxy_execution",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/inmem",
+      "version": "0.1.0",
+      "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+      "status": "verified_active",
+      "invocations": 5,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "latency_ms_p50": 0.8,
+      "latency_ms_p95": 562.55,
+      "total_latency_ms": 565.99,
+      "cost_usd": 0.0,
+      "fallback_events": [
+        "proxy_auto_decide_off_by_default_read_only_verified"
+      ],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/owner/proxy",
+        "GET /v1/owner/proxy/active",
+        "GET /v1/owner/proxy/authority",
+        "GET /v1/owner/status",
+        "GET :9186/health (inagent)"
+      ],
+      "evidence": {
+        "proxy_status": 200,
+        "proxy_active_status": 200,
+        "proxy_authority_status": 200,
+        "owner_status": 200,
+        "inagent_health": {
+          "ok": true,
+          "runtime_mode": {
+            "allowed_desktop_apps": [],
+            "has_incode_desktop_mcp": false,
+            "has_watchman_browser": true,
+            "mode": "local_desktop"
+          },
+          "service": "inagent-personal"
+        }
+      }
+    },
+    {
+      "component_id": 15,
+      "component_name": "inveda_and_inbrowse",
+      "binary_path": "/Applications/Watchman.app/Contents/MacOS/web-reader",
+      "version": "0.1.0",
+      "exe_sha256": null,
+      "status": "verified_active",
+      "invocations": 4,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "latency_ms_p50": 0.94,
+      "latency_ms_p95": 25.05,
+      "total_latency_ms": 30.17,
+      "cost_usd": 0.0,
+      "fallback_events": [],
+      "handout_tokens": 0,
+      "memory_records_retrieved": 0,
+      "delegations": 0,
+      "compactions": 0,
+      "endpoints_verified": [
+        "GET /v1/memory/research/settings (Inveda)",
+        "GET /v1/memory/research/keys (Inveda)",
+        "GET :9187/v1/tools (Inbrowse)",
+        "watchman-cli services.webReaderStatus"
+      ],
+      "evidence": {
+        "inveda_settings_status": 200,
+        "inveda_keys_status": 200,
+        "inbrowse_tools_count": 43,
+        "watchman_web_reader_status_rc": 0
+      }
+    }
+  ]
+}

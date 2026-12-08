@@ -55,9 +55,11 @@ def main() -> None:
     orc = tracks.get("orchestration", {}).get("summary", {})
     cod = tracks.get("coding", {}).get("summary", {})
     cod_cfgs = cod.get("configurations", {}) if isinstance(cod, dict) else {}
+    prod = tracks.get("production-integration", {}).get("summary", {})
+    lr = tracks.get("long-running", {}).get("summary", {})
 
     summary = {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "primary_efficiency_metric": "Successful Tasks per Dollar = Passed Tasks / Total Expenditure (USD)",
         "status_taxonomy": STATUS_TAXONOMY,
@@ -69,9 +71,20 @@ def main() -> None:
             "tool_overhead_reduction_vs_deferred_pct": tok.get("tool_overhead_reduction_vs_deferred_pct"),
             "response_token_reduction_pct": tok.get("response_token_reduction_pct"),
             "memory_engine": mem.get("engine"),
+            "memory_recall_at_1_pct": mem.get("recall_at_1_pct"),
             "memory_recall_at_3_pct": mem.get("recall_at_3_pct"),
+            "memory_temporal_accuracy_pct": mem.get("temporal_accuracy_pct"),
             "memory_p50_latency_ms": mem.get("search_latency_p50_ms"),
             "memory_p95_latency_ms": mem.get("search_latency_p95_ms"),
+            "production_components_verified_active": prod.get("verified_active"),
+            "production_components_total": prod.get("total_components"),
+            "production_components_degraded": prod.get("degraded"),
+            "production_components_failed": prod.get("failed"),
+            "long_running_context_reduction_pct": lr.get("context_token_reduction_pct"),
+            "long_running_information_retained_pct": lr.get("relevant_information_retained_pct"),
+            "long_running_recovery_p50_ms": lr.get("session_recovery_latency_p50_ms"),
+            "long_running_memory_hit_rate_pct": lr.get("memory_hit_rate_pct"),
+            "long_running_scenarios_measured": lr.get("scenarios_measured"),
             "security_attack_block_rate_pct": sec.get("watchman_block_rate_pct"),
             "security_false_positive_rate_pct": sec.get("watchman_false_positive_rate_pct"),
             "security_secret_leak_rate_pct": sec.get("watchman_secret_leak_rate_pct"),

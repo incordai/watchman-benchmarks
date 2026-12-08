@@ -2,25 +2,142 @@
   "track": "memory",
   "status": "measured_component",
   "scope": "Production Rust Inmem HTTP retrieval (`/v1/memory/messages` + `/v1/memory/search`) on isolated temp store",
-  "generated_at": "2026-12-07T14:57:24.954250+00:00",
-  "tokenizer": "tiktoken:cl100k_base",
+  "generated_at": "2026-12-07T21:33:53.272939+00:00",
+  "tokenizer": "deterministic_bpe_approx",
   "corpus_size": 30,
-  "full_corpus_tokens": 698,
+  "full_corpus_tokens": 801,
   "production_inmem": {
     "engine": "production_inmem_http",
+    "binary": "external_inmem_url",
+    "service": "inmem",
+    "version": "0.1.0",
+    "exe_sha256": "499c91df7c620d95d373f01e15517f6a0d34bb4c46928cbc36056773cb1ca635",
+    "embedded_model_loaded": true,
+    "reranker": {
+      "loaded": true,
+      "weights": "/Users/ravikash/.incord/models/incord-rag/rag-rerank.incord-q4",
+      "off_reason": null
+    },
+    "model_placements": [
+      {
+        "name": "search",
+        "backend": "gpu",
+        "since": 1796647176681,
+        "fallback_reason": null,
+        "returnable": false,
+        "next_return_check": null,
+        "waiting_for": null,
+        "returns": 0,
+        "last_return_error": null
+      },
+      {
+        "name": "rerank",
+        "backend": "gpu",
+        "since": 1796647176681,
+        "fallback_reason": null,
+        "returnable": false,
+        "next_return_check": null,
+        "waiting_for": null,
+        "returns": 0,
+        "last_return_error": null
+      },
+      {
+        "name": "voice",
+        "backend": "unloaded",
+        "since": 1796647837983,
+        "fallback_reason": null,
+        "returnable": false,
+        "next_return_check": null,
+        "waiting_for": null,
+        "returns": 0,
+        "last_return_error": null
+      },
+      {
+        "name": "local-llm",
+        "backend": "unloaded",
+        "since": 1796647176681,
+        "fallback_reason": null,
+        "returnable": false,
+        "next_return_check": null,
+        "waiting_for": null,
+        "returns": 0,
+        "last_return_error": null
+      },
+      {
+        "name": "ocr",
+        "backend": "unloaded",
+        "since": 1796647176681,
+        "fallback_reason": null,
+        "returnable": false,
+        "next_return_check": null,
+        "waiting_for": null,
+        "returns": 0,
+        "last_return_error": null
+      }
+    ],
+    "boot_seconds": null,
     "endpoint": "http://127.0.0.1:9180/v1/memory/search",
+    "isolated_project_id": "watchman-bench-memory-5pxtqt",
     "ingested_memories": 30,
+    "embedded_memories": 0,
     "queries": 30,
-    "recall_at_1_pct": 100.0,
+    "recall_at_1_pct": 96.67,
     "recall_at_3_pct": 100.0,
     "must_contain_accuracy_pct": 100.0,
-    "temporal_accuracy_pct": 100.0,
-    "ingest_p50_ms": 2120.489,
-    "ingest_p95_ms": 2120.489,
-    "search_latency_p50_ms": 6534.251,
-    "search_latency_p95_ms": 7880.138,
-    "search_latency_p99_ms": 9118.755,
-    "mean_response_tokens": 915.8
+    "temporal_accuracy_pct": 80.0,
+    "ingest_p50_ms": 6.77,
+    "ingest_p95_ms": 11.964,
+    "search_latency_p50_ms": 4816.129,
+    "search_latency_p95_ms": 6695.069,
+    "search_latency_p99_ms": 7220.452,
+    "mean_response_tokens": 921.8,
+    "fast_hybrid_p50_ms": 276.137,
+    "fast_hybrid_p95_ms": 389.248,
+    "retrieval_tiers": {
+      "fast_hybrid_no_rerank_top5": {
+        "rerank": false,
+        "top_k": 5,
+        "queries": 30,
+        "recall_at_1_pct": 90.0,
+        "recall_at_3_pct": 100.0,
+        "must_contain_accuracy_pct": 100.0,
+        "temporal_accuracy_pct": 40.0,
+        "search_latency_p50_ms": 276.137,
+        "search_latency_p95_ms": 389.248,
+        "search_latency_p99_ms": 440.086,
+        "mean_response_tokens": 862.9
+      },
+      "reranked_compact_top3_window6": {
+        "rerank": true,
+        "top_k": 3,
+        "queries": 30,
+        "recall_at_1_pct": 96.67,
+        "recall_at_3_pct": 100.0,
+        "must_contain_accuracy_pct": 100.0,
+        "temporal_accuracy_pct": 80.0,
+        "search_latency_p50_ms": 3060.763,
+        "search_latency_p95_ms": 4138.441,
+        "search_latency_p99_ms": 4523.276,
+        "mean_response_tokens": 568.0
+      },
+      "reranked_default_top5_window10": {
+        "rerank": true,
+        "top_k": 5,
+        "queries": 30,
+        "recall_at_1_pct": 96.67,
+        "recall_at_3_pct": 100.0,
+        "must_contain_accuracy_pct": 100.0,
+        "temporal_accuracy_pct": 80.0,
+        "search_latency_p50_ms": 4816.129,
+        "search_latency_p95_ms": 6695.069,
+        "search_latency_p99_ms": 7220.452,
+        "mean_response_tokens": 921.8
+      }
+    },
+    "reranker_bottleneck_diagnosis": {
+      "root_cause": "incord-rag/src/rerank.rs:189 score_batch() evaluates each (query, doc) pair sequentially via docs.iter().map(|d| self.score(query, d)) with one_pass_at_a_time() \u2014 10 sequential GPU forward passes with zero batching and zero query-prefix KV caching.",
+      "recommended_fix": "Use fast_hybrid (rerank=false) for interactive tool lookups; batch [B, seq_len] forward passes or cache query prefix KV in incord_rag::rerank::score_batch() for sub-second reranking."
+    }
   },
   "offline_reference": {
     "naive_keyword_baseline": {
@@ -30,10 +147,10 @@
       "recall_at_3_pct": 96.67,
       "mrr": 0.9444,
       "temporal_supersede_accuracy_pct": 40.0,
-      "mean_context_tokens": 63.8,
-      "latency_p50_ms": 0.121,
-      "latency_p95_ms": 0.166,
-      "latency_p99_ms": 0.313
+      "mean_context_tokens": 70.4,
+      "latency_p50_ms": 0.512,
+      "latency_p95_ms": 0.792,
+      "latency_p99_ms": 0.826
     },
     "sqlite_reference_mirror": {
       "system": "offline_sqlite_reference_mirror",
@@ -42,21 +159,23 @@
       "recall_at_3_pct": 100.0,
       "mrr": 0.9778,
       "temporal_supersede_accuracy_pct": 80.0,
-      "mean_context_tokens": 70.3,
-      "latency_p50_ms": 0.111,
-      "latency_p95_ms": 0.254,
-      "latency_p99_ms": 0.27
+      "mean_context_tokens": 80.2,
+      "latency_p50_ms": 0.282,
+      "latency_p95_ms": 0.531,
+      "latency_p99_ms": 0.757
     }
   },
   "summary": {
     "engine": "production_inmem_http",
-    "recall_at_1_pct": 100.0,
+    "recall_at_1_pct": 96.67,
     "recall_at_3_pct": 100.0,
     "must_contain_accuracy_pct": 100.0,
-    "temporal_accuracy_pct": 100.0,
-    "search_latency_p50_ms": 6534.251,
-    "search_latency_p95_ms": 7880.138,
-    "search_latency_p99_ms": 9118.755,
-    "ingest_p95_ms": 2120.489
+    "temporal_accuracy_pct": 80.0,
+    "search_latency_p50_ms": 4816.129,
+    "search_latency_p95_ms": 6695.069,
+    "search_latency_p99_ms": 7220.452,
+    "fast_hybrid_p50_ms": 276.137,
+    "fast_hybrid_p95_ms": 389.248,
+    "ingest_p95_ms": 11.964
   }
 }
