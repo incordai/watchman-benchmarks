@@ -347,8 +347,13 @@ async def _run_deterministic_insi_gate(
     local_repo_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Zero-AI deterministic verification gate routed 100% through Watchman's real
-    `insi` binary (`insi check --repo <dir> --json` + `insi benchmark --detect --repo <dir>`)
-    plus executing any worker-authored `/tmp/watchman_tests/*` inside the container.
+    `insi` binary:
+    - Container mode (`cid` set): runs `insi check --docker <cid> --workdir /app --json`
+      directly inside the container's real runtime (executing `watch.toml`, `/tmp/watchman_tests/*`,
+      `tsc`/`cargo`/`go`/`pytest`, `py_compile`, `bash -n`, JSON/sourcemap integrity, and
+      malformed-input CLI probes).
+    - Local host mode (`local_repo_dir` set): runs `insi check --repo <dir> --json` +
+      `insi benchmark --detect --repo <dir>`.
     Zero custom Python check logic lives here — every rule/probe runs in real Watchman/Insi/Inmem."""
     t0 = time.perf_counter()
     findings: list[str] = []
@@ -362,25 +367,35 @@ async def _run_deterministic_insi_gate(
     ]
     insi_bin = next((p for p in insi_candidates if p and Path(p).exists()), "")
 
-    # 1. Run REAL `insi.exe benchmark --detect` and `insi.exe check --json` on staged /app
-    target_repo: Path | None = local_repo_dir
-    temp_snap: Path | None = None
-    if target_repo is None and insi_bin and cid and stage_root is not None:
-        temp_snap = stage_root / "_insi_check_snap"
-        shutil.rmtree(temp_snap, ignore_errors=True)
-        temp_snap.mkdir(parents=True, exist_ok=True)
-        cp_res = subprocess.run(
-            ["docker", "cp", f"{cid}:/app/.", str(temp_snap)],
-            capture_output=True,
-            timeout=25,
-        )
-        if cp_res.returncode == 0:
-            target_repo = temp_snap
+    ran_docker_insi = False
+    if insi_bin and local_repo_dir is None and cid and cid != "unknown-container":
+        try:
+            chk = await asyncio.to_thread(
+                subprocess.run,
+                [insi_bin, "check", "--docker", cid, "--workdir", "/app", "--json"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+            ran_docker_insi = True
+            raw_json = (chk.stdout or "").strip()
+            if raw_json:
+                parsed = json.loads(raw_json.splitlines()[-1])
+                if isinstance(parsed, dict):
+                    findings.extend(str(x) for x in (parsed.get("findings") or []))
+                    notes.extend(str(x) for x in (parsed.get("notes") or []))
+            elif chk.returncode != 0:
+                findings.append(f"INSI_CHECK_FAIL exit={chk.returncode}: {(chk.stderr or '').strip()[:240]}")
+        except Exception as exc:
+            notes.append(f"insi_docker_check_skip: {exc}")
 
-    if insi_bin and target_repo is not None and target_repo.is_dir():
+    # Local host mode (unit tests / local repo verification)
+    if insi_bin and local_repo_dir is not None and local_repo_dir.is_dir():
         try:
             det = subprocess.run(
-                [insi_bin, "benchmark", "--detect", "--repo", str(target_repo)],
+                [insi_bin, "benchmark", "--detect", "--repo", str(local_repo_dir)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -396,7 +411,7 @@ async def _run_deterministic_insi_gate(
 
         try:
             chk = subprocess.run(
-                [insi_bin, "check", "--repo", str(target_repo), "--json"],
+                [insi_bin, "check", "--repo", str(local_repo_dir), "--json"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -414,11 +429,8 @@ async def _run_deterministic_insi_gate(
         except Exception as exc:
             notes.append(f"insi_check_skip: {exc}")
 
-    if temp_snap is not None:
-        shutil.rmtree(temp_snap, ignore_errors=True)
-
-    # 2. Execute any worker-authored deterministic test files in `/tmp/watchman_tests/*` inside the container
-    if environment is not None:
+    # Fallback container test runner ONLY when `insi check --docker` did not run (e.g. local unit test with stub env)
+    if not ran_docker_insi and environment is not None:
         run_tests_sh = (
             "if [ -d /tmp/watchman_tests ]; then "
             "  ran=0; "
@@ -856,9 +868,9 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
         # Deterministic pre-audit snapshot of /app code deliverables for monotonic rollback safety.
         # W15 fix: exclude multi-GB VM images / checkpoints / databases so stateful or large-artifact
         # tasks (e.g. .qcow2, .pt, .bin, .sqlite) are never tar-copied or corrupted.
-        # W15: Detect live stateful database services before choosing snapshot/rollback strategy.
+        # W15: Detect live stateful services (DBs, brokers, display/web/kv servers) before choosing snapshot/rollback strategy.
         stateful_probe = await environment.exec(
-            "(pgrep -x postgres >/dev/null 2>&1 || pgrep -x mysqld >/dev/null 2>&1 || pgrep -x mariadbd >/dev/null 2>&1 || pgrep -x redis-server >/dev/null 2>&1) && echo STATEFUL_DB || echo STATELESS"
+            "(pgrep -x postgres >/dev/null 2>&1 || pgrep -x mysqld >/dev/null 2>&1 || pgrep -x mariadbd >/dev/null 2>&1 || pgrep -x redis-server >/dev/null 2>&1 || pgrep -f 'kafka\\.Kafka' >/dev/null 2>&1 || pgrep -x Xvnc >/dev/null 2>&1 || pgrep -x Xorg >/dev/null 2>&1 || pgrep -f 'uvicorn|gunicorn|next-server|kv-server' >/dev/null 2>&1) && echo STATEFUL_DB || echo STATELESS"
         )
         has_stateful_db = "STATEFUL_DB" in (getattr(stateful_probe, "stdout", "") or "")
         snapshot_strategy = "read_only_stateful" if has_stateful_db else "code_only_tar"

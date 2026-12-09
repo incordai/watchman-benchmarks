@@ -95,6 +95,18 @@ def test_real_insi_binary_catches_crashing_parser_cli_and_passes_clean_repo() ->
         assert res_ok["passed"] is True, f"Expected clean repo to pass real insi.exe: {res_ok}"
         assert res_ok["findings"] == []
 
+        # 3. Corrupted emitted sourcemap in dist/ is caught by real insi.exe JSON integrity check
+        (app / "dist").mkdir(parents=True, exist_ok=True)
+        (app / "dist" / "app.js.map").write_text('{"version":3,"sources":[', encoding="utf-8")
+        res_bad_json = asyncio.run(
+            _run_deterministic_insi_gate(
+                _StubContainerEnv("NOTES: watchman_tests: ran 0 file(s)\n"),
+                local_repo_dir=app,
+            )
+        )
+        assert res_bad_json["passed"] is False, f"Expected broken map JSON to fail: {res_bad_json}"
+        assert any("INVALID_JSON" in f for f in res_bad_json["findings"]), res_bad_json["findings"]
+
 
 def test_inmem_guard_commit_scan_and_vault_tokenize_gate() -> None:
     """Proves _run_inmem_guard_and_vault_gate invokes real Inmem Guard + Privacy Vault endpoints."""
