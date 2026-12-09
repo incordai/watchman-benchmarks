@@ -200,6 +200,7 @@ def main() -> int:
     parser.add_argument("--suite", choices=["all", "cpu-only", "gpu-required"], default="all", help="Filter tasks by compute tier (W17)")
     parser.add_argument("--embed-mode", choices=["none", "local"], default="none", help="Inmem embedder mode: none (<100MB lean) or local (W8)")
     parser.add_argument("--auditor-model", default="", help="Optional explicit auditor model (supports same-vendor tiered or cross-family, W2)")
+    parser.add_argument("--escalation-model", default="", help="Optional explicit Phase 3 remediation escalation model (same-vendor tiered or cross-family)")
     parser.add_argument("--pairing-policy", choices=["same_vendor_tiered", "cross_family", "follow_active"], default="same_vendor_tiered")
     parser.add_argument("--job-name", required=True)
     parser.add_argument("--jobs-dir", default=str(ROOT / ".tmp-bench" / "harbor-jobs"))
@@ -269,6 +270,8 @@ def main() -> int:
             cmd.extend(["--agent-kwarg", f"pairing_policy={args.pairing_policy}"])
             if args.auditor_model:
                 cmd.extend(["--agent-kwarg", f"auditor_model={args.auditor_model}"])
+            if args.escalation_model:
+                cmd.extend(["--agent-kwarg", f"escalation_model={args.escalation_model}"])
 
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
