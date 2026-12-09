@@ -1172,14 +1172,46 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 work_dir=p3_work_dir,
                 phase_tag="phase3-remediation",
             )
-            # Phase 3.5: Zero-AI Post-Remediation Insi + Guard + Vault Gate + Monotonic Rollback Guard
+            # Phase 3.5: Zero-AI Post-Remediation Insi + Guard + Vault Gate + 1-shot Gate-Fix + Monotonic Rollback Guard
             # Re-run deterministic tests/fuzz/policy/Guard/Vault checks with $0.00 AI; if Phase 3
-            # failed or introduced deterministic regressions when Phase 1.5 was clean, roll back!
+            # left or introduced deterministic findings and budget remains, allow ONE fast targeted
+            # remediation pass fed ONLY the deterministic gate findings before deciding rollback!
             post_insi_gate = await _run_deterministic_insi_gate(environment, cid=cid, stage_root=self.logs_dir)
             post_guard_gate = _run_inmem_guard_and_vault_gate(client, cid=cid, stage_root=self.logs_dir, telemetry=telemetry)
             if post_guard_gate["findings"]:
                 post_insi_gate["findings"] = list(post_insi_gate["findings"]) + list(post_guard_gate["findings"])
                 post_insi_gate["passed"] = False
+
+            remaining_after_p3 = max(0, int(usable_budget - (time.perf_counter() - t_trial_start)))
+            if not post_insi_gate["passed"] and post_insi_gate["findings"] and remaining_after_p3 >= 180:
+                p3b_budget = min(240, max(120, remaining_after_p3 - 30))
+                p3b_prompt = (
+                    CONTAINER_BRIDGE_HEADER.format(cid=cid)
+                    + f"\n[Watchman Phase 3b — Deterministic Insi/Guard Gate Fix | Budget={p3b_budget}s]\n"
+                    "Watchman's zero-AI deterministic `insi check --docker` + `Inmem Guard` gate caught remaining or regressed issues after Phase 3:\n"
+                    + "\n".join(f"- {f}" for f in post_insi_gate["findings"][:10])
+                    + "\n\nFix EVERY finding above surgically in `/app` (preserving all passing behavior and exit 0 on valid/mutated inputs), regenerate required outputs, verify locally, and delete any temporary `/tmp/watchman*` files.\n"
+                )
+                p3b = await _run_agy_phase(
+                    container_id=cid,
+                    prompt=p3b_prompt,
+                    model=rem_model,
+                    effort=self.remediation_effort,
+                    timeout_sec=p3b_budget,
+                    work_dir=self.logs_dir / "agy_p3b",
+                    phase_tag="phase3b-gate-fix",
+                )
+                p3["input_tokens"] += p3b["input_tokens"]
+                p3["cached_input_tokens"] += p3b["cached_input_tokens"]
+                p3["output_tokens"] += p3b["output_tokens"]
+                p3["cost_usd"] = round(p3["cost_usd"] + p3b["cost_usd"], 6)
+                p3["latency_ms"] = round(p3["latency_ms"] + p3b["latency_ms"], 2)
+                post_insi_gate = await _run_deterministic_insi_gate(environment, cid=cid, stage_root=self.logs_dir)
+                post_guard_gate = _run_inmem_guard_and_vault_gate(client, cid=cid, stage_root=self.logs_dir, telemetry=telemetry)
+                if post_guard_gate["findings"]:
+                    post_insi_gate["findings"] = list(post_insi_gate["findings"]) + list(post_guard_gate["findings"])
+                    post_insi_gate["passed"] = False
+
             telemetry["insi"].record("insi.post_remediation_gate", post_insi_gate["passed"], post_insi_gate["latency_ms"] + post_guard_gate["latency_ms"])
             p3_regressed = (p3["rc"] != 0) or (insi_gate["passed"] and not post_insi_gate["passed"])
             if p3_regressed and p1_snapshot_taken:
