@@ -56,7 +56,29 @@ def _wait_for_health(url: str, timeout_sec: float = 30.0) -> dict[str, Any]:
     raise RuntimeError(f"Isolated inmem failed health check at {url}: {last_err}")
 
 
-def _start_isolated_inmem(inmem_bin: Path, port: int) -> tuple[subprocess.Popen[str], tempfile.TemporaryDirectory[str], str, dict[str, Any]]:
+# W17: Tasks requiring CUDA/H100 GPUs are partitioned cleanly so local CPU runs
+# never stall on GPU-bound training benchmarks and cloud GPU suites target them directly.
+GPU_REQUIRED_TASKS: frozenset[str] = frozenset(
+    {
+        "cuda-kernel-optimization",
+        "finetune-lora-llm",
+        "vllm-serving-benchmark",
+        "triton-fused-attention",
+        "pytorch-ddp-debug",
+        "tensorrt-quantize",
+        "diffusion-inference-opt",
+        "megatron-checkpoint-convert",
+        "flash-attn-build",
+        "whisper-gpu-batch",
+    }
+)
+
+
+def _start_isolated_inmem(
+    inmem_bin: Path,
+    port: int,
+    embed_mode: str = "none",
+) -> tuple[subprocess.Popen[str], tempfile.TemporaryDirectory[str], str, dict[str, Any]]:
     if not inmem_bin.exists():
         raise FileNotFoundError(f"Production inmem binary not found: {inmem_bin}")
 
@@ -91,10 +113,12 @@ def _start_isolated_inmem(inmem_bin: Path, port: int) -> tuple[subprocess.Popen[
     env["MEMORY_LOG_PATH"] = str(tmp_path / "inmem.log")
     env["MEMORY_SYNC_AUTO"] = "0"
     env["MEMORY_JOBS_INTERVAL_SECS"] = "0"
-    if model_dir:
+    if model_dir and embed_mode == "local":
         env["MEMORY_MODEL_DIR"] = model_dir
         env["MEMORY_EMBED_DIR"] = model_dir
-    env.setdefault("MEMORY_EMBED_MODE", "local")
+    # W8: Default to lean MEMORY_EMBED_MODE=none (<100 MB RAM) for terminal benchmarks
+    # unless explicitly overridden to "local" for semantic memory evaluation.
+    env["MEMORY_EMBED_MODE"] = embed_mode
 
     proc = subprocess.Popen(
         [str(inmem_bin), "serve"],
@@ -173,10 +197,14 @@ def main() -> int:
     parser.add_argument("--arm", choices=list(ARM_IMPORT_PATHS.keys()), default="E")
     parser.add_argument("--model", default="gemini-4-neon-xhigh")
     parser.add_argument("--tasks", nargs="+", required=True, help="Task names to run")
+    parser.add_argument("--suite", choices=["all", "cpu-only", "gpu-required"], default="all", help="Filter tasks by compute tier (W17)")
+    parser.add_argument("--embed-mode", choices=["none", "local"], default="none", help="Inmem embedder mode: none (<100MB lean) or local (W8)")
+    parser.add_argument("--auditor-model", default="", help="Optional explicit auditor model (supports same-vendor tiered or cross-family, W2)")
+    parser.add_argument("--pairing-policy", choices=["same_vendor_tiered", "cross_family", "follow_active"], default="same_vendor_tiered")
     parser.add_argument("--job-name", required=True)
     parser.add_argument("--jobs-dir", default=str(ROOT / ".tmp-bench" / "harbor-jobs"))
     parser.add_argument("--n-concurrent", type=int, default=1)
-    parser.add_argument("--timeout-sec", type=int, default=900)
+    parser.add_argument("--timeout-sec", type=int, default=3600)
     parser.add_argument("--inmem-bin", default=str(DEFAULT_INMEM_BIN))
     parser.add_argument("--use-registry-dataset", action="store_true", help="Use -d terminal-bench/terminal-bench@4.1.0 instead of local downloaded path")
     parser.add_argument("--smoke-inmem-only", action="store_true", help="Only verify isolated inmem port binding and exit")
@@ -190,8 +218,8 @@ def main() -> int:
     try:
         if needs_inmem:
             port = _find_free_port(19180)
-            proc, tmp_dir, inmem_url, health = _start_isolated_inmem(Path(args.inmem_bin), port)
-            print(f"[inmem] Isolated Dec 6 inmem healthy at {inmem_url} (version={health.get('version')}, pid={proc.pid})")
+            proc, tmp_dir, inmem_url, health = _start_isolated_inmem(Path(args.inmem_bin), port, embed_mode=args.embed_mode)
+            print(f"[inmem] Isolated lean inmem healthy at {inmem_url} (embed_mode={args.embed_mode}, version={health.get('version')}, pid={proc.pid})")
             if args.smoke_inmem_only:
                 return 0
 
@@ -208,7 +236,17 @@ def main() -> int:
         else:
             cmd.extend(["-p", str(DEFAULT_DATASET_PATH)])
 
-        for task in args.tasks:
+        selected_tasks = [
+            t
+            for t in args.tasks
+            if args.suite == "all"
+            or (args.suite == "cpu-only" and t not in GPU_REQUIRED_TASKS)
+            or (args.suite == "gpu-required" and t in GPU_REQUIRED_TASKS)
+        ]
+        if not selected_tasks:
+            print(f"[harbor] No tasks matched suite={args.suite!r} from {args.tasks}")
+            return 0
+        for task in selected_tasks:
             cmd.extend(["-i", task])
 
         cmd.extend(
@@ -227,6 +265,10 @@ def main() -> int:
                 args.job_name,
             ]
         )
+        if args.arm != "A":
+            cmd.extend(["--agent-kwarg", f"pairing_policy={args.pairing_policy}"])
+            if args.auditor_model:
+                cmd.extend(["--agent-kwarg", f"auditor_model={args.auditor_model}"])
 
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
