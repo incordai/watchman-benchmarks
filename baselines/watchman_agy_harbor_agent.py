@@ -458,6 +458,18 @@ try:
         except Exception:
             pass
 
+    # 3b. Auto-run pytest if container has pytest and /app/tests or /app/test_*.py
+    if shutil.which("pytest") and (os.path.isdir("/app/tests") or glob.glob("/app/test_*.py")):
+        try:
+            r = subprocess.run(["pytest", "-q", "--maxfail=3"], cwd="/app", capture_output=True, text=True, timeout=45)
+            if r.returncode != 0:
+                tail = ((r.stderr or "") + "\n" + (r.stdout or "")).strip().splitlines()[-6:]
+                findings.append(f"PYTEST_FAIL exit={r.returncode}: {' | '.join(tail)[:300]}")
+            else:
+                notes.append("pytest: PASS")
+        except subprocess.TimeoutExpired:
+            notes.append("pytest: timeout (>45s)")
+
     # 4. Syntax check all non-venv Python files under /app (maxdepth 3)
     py_files = []
     for root, dirs, files in os.walk("/app"):
@@ -558,7 +570,30 @@ finally:
 """
     import base64
     b64 = base64.b64encode(gate_py.encode("utf-8")).decode("ascii")
-    res = await environment.exec(f"python3 -c \"import base64; exec(base64.b64decode('{b64}').decode())\" 2>&1 || true")
+    # Support BOTH Python-equipped containers AND minimal Bun/Node-only containers (POSIX sh fallback)
+    sh_fallback = (
+        "echo 'NOTES: python3_absent_using_posix_fallback'; "
+        "if [ -d /tmp/watchman_tests ]; then "
+        "  for tf in /tmp/watchman_tests/*; do "
+        "    [ -f \"$tf\" ] || continue; "
+        "    case \"$tf\" in "
+        "      *.sh) sh \"$tf\" || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
+        "      *.ts|*.js|*.mjs) (command -v bun >/dev/null 2>&1 && bun \"$tf\") || (command -v node >/dev/null 2>&1 && node \"$tf\") || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
+        "    esac; "
+        "  done; "
+        "fi; "
+        "for d in /app/dist /app/build; do "
+        "  if [ -d \"$d\" ]; then "
+        "    grep -rn '/app/' \"$d\" 2>/dev/null | head -n 5 | while IFS= read -r ln; do echo \"FINDING: ARTIFACT_PATH_LEAK $ln\"; done; "
+        "  fi; "
+        "done"
+    )
+    sh_b64 = base64.b64encode(sh_fallback.encode("utf-8")).decode("ascii")
+    res = await environment.exec(
+        f"if command -v python3 >/dev/null 2>&1; then "
+        f"python3 -c \"import base64; exec(base64.b64decode('{b64}').decode())\" 2>&1 || true; "
+        f"else echo '{sh_b64}' | base64 -d | sh 2>&1 || true; fi"
+    )
     out = (getattr(res, "stdout", "") or "").strip()
     if insi_detect_summary:
         out = insi_detect_summary + "\n" + out
@@ -1024,11 +1059,16 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
         api_needs_remediation = bool(rv_b.get("needs_remediation")) if isinstance(rv_b, dict) and "needs_remediation" in rv_b else (verdict_norm == "fail")
         elapsed_after_p2 = time.perf_counter() - t_trial_start
         remaining_after_p2 = max(0, int(usable_budget - elapsed_after_p2))
-        needs_remediation = (api_needs_remediation or (p1_incomplete and verdict_norm != "pass")) and remaining_after_p2 >= 120
+        needs_remediation = (
+            api_needs_remediation
+            or bool(insi_gate["findings"])
+            or (p1_incomplete and verdict_norm != "pass")
+        ) and remaining_after_p2 >= 120
 
         if needs_remediation:
             mistake_claim = str(
                 audit_verdict.get("mistake_claim")
+                or (insi_gate["findings"][0] if insi_gate["findings"] else "")
                 or ("; ".join(audit_verdict.get("unmet_requirements", [])[:2]))
                 or "Phase 1 stalled or missed an explicit requirement"
             )[:240]
@@ -1089,7 +1129,8 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 "3. Re-run BOTH the previously failing auditor repro (any auditor scripts from Phase 2 are already staged in `./stage/`) AND all previously passing checks to prove ZERO regressions.\n"
                 f"4. Delete any temporary `/tmp/watchman*` files inside container `{cid}` before finishing.\n\n"
                 f"=== PROVEN WITHIN-TRIAL MISTAKE LESSON ===\n{mistake_claim}\n\n"
-                f"=== INDEPENDENT AUDITOR FINDINGS ===\n{json.dumps(audit_verdict, indent=2)}\n\n"
+                + (insi_gate_block if insi_gate["findings"] else "")
+                + f"=== INDEPENDENT AUDITOR FINDINGS ===\n{json.dumps(audit_verdict, indent=2)}\n\n"
                 f"=== COMPACT INMEM CONTEXT PACK ===\n{ctx3_pack[:2400]}\n\n"
                 f"=== ORIGINAL TASK INSTRUCTION ===\n{instruction}\n"
             )
@@ -1125,7 +1166,12 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 )
 
         # Clean up temporary handoff, agent test suite, & snapshot files inside container before Harbor verifier runs
-        await environment.exec("python3 -c \"import glob, os, shutil; [shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p) for p in glob.glob('/tmp/watchman*') + ['/tmp/.watchman_p1_snapshot.tgz'] if os.path.exists(p)]\" 2>/dev/null || true")
+        # Works in BOTH Python and minimal Bun/Node/POSIX containers!
+        await environment.exec(
+            "if command -v python3 >/dev/null 2>&1; then "
+            "python3 -c \"import glob, os, shutil; [shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p) for p in glob.glob('/tmp/watchman*') + ['/tmp/.watchman_p1_snapshot.tgz'] if os.path.exists(p)]\"; "
+            "else find /tmp -maxdepth 1 -name 'watchman*' -exec rm -r -f {} + 2>/dev/null; rm -f /tmp/.watchman_p1_snapshot.tgz 2>/dev/null; fi || true"
+        )
 
         # Sum ALL phase tokens & costs honestly into Harbor AgentContext
         context.n_input_tokens = p1["input_tokens"] + p2["input_tokens"] + p3["input_tokens"]
