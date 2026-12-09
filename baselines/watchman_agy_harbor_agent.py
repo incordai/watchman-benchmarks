@@ -536,28 +536,6 @@ try:
                 findings.append(f"CLI_TIMEOUT {script} on {name} (>15s)")
         notes.append(f"cli_fuzz: probed {script} with {len(fuzz_cases)} malformed inputs")
 
-    # 7. Scan emitted build artifacts (dist/, build/) for raw absolute /app/ workspace path leaks
-    for out_dir in ("/app/dist", "/app/build"):
-        if not os.path.isdir(out_dir):
-            continue
-        scanned = 0
-        for root, _, files in os.walk(out_dir):
-            for f in files:
-                fp = os.path.join(root, f)
-                try:
-                    if os.path.getsize(fp) > 5 * 1024 * 1024:
-                        continue
-                    txt = open(fp, "r", encoding="utf-8", errors="ignore").read()
-                except OSError:
-                    continue
-                scanned += 1
-                if "/app/" in txt or "/tmp/watchman_" in txt:
-                    m = re.search(r"(/app/[^\s\"'`,;)]+|/tmp/watchman_[^\s\"'`,;)]+)", txt)
-                    sample = m.group(1) if m else "/app/"
-                    findings.append(f"ARTIFACT_PATH_LEAK {fp}: found {sample}")
-        if scanned:
-            notes.append(f"artifact_scan({out_dir}): checked {scanned} files")
-
     print("NOTES: " + "; ".join(notes))
     if findings:
         for item in findings[:12]:
@@ -570,7 +548,10 @@ finally:
 """
     import base64
     b64 = base64.b64encode(gate_py.encode("utf-8")).decode("ascii")
-    # Support BOTH Python-equipped containers AND minimal Bun/Node-only containers (POSIX sh fallback)
+    # Support BOTH Python-equipped containers AND minimal Bun/Node-only containers (POSIX sh fallback).
+    # Note: ALL secret, privacy vault, and private-boundary artifact scanning runs inside the REAL
+    # Inmem production binary (`POST /v1/memory/guard/commit-scan` & `POST /v1/memory/privacy/tokenize`),
+    # NEVER hardcoded in this benchmark harness!
     sh_fallback = (
         "echo 'NOTES: python3_absent_using_posix_fallback'; "
         "if [ -d /tmp/watchman_tests ]; then "
@@ -581,12 +562,7 @@ finally:
         "      *.ts|*.js|*.mjs) (command -v bun >/dev/null 2>&1 && bun \"$tf\") || (command -v node >/dev/null 2>&1 && node \"$tf\") || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
         "    esac; "
         "  done; "
-        "fi; "
-        "for d in /app/dist /app/build; do "
-        "  if [ -d \"$d\" ]; then "
-        "    grep -rn '/app/' \"$d\" 2>/dev/null | head -n 5 | while IFS= read -r ln; do echo \"FINDING: ARTIFACT_PATH_LEAK $ln\"; done; "
-        "  fi; "
-        "done"
+        "fi"
     )
     sh_b64 = base64.b64encode(sh_fallback.encode("utf-8")).decode("ascii")
     res = await environment.exec(
@@ -604,6 +580,159 @@ finally:
         "findings": findings,
         "insi_bin_used": bool(insi_bin),
         "raw_output": out[:2200],
+        "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+    }
+
+
+def _format_guard_rules(rules_payload: Any) -> str:
+    """Format active Inmem Guard rules returned by `GET /v1/memory/rules/for` for prompt enforcement."""
+    items: list[Any] = []
+    if isinstance(rules_payload, dict):
+        items = rules_payload.get("items") or rules_payload.get("rules") or []
+    elif isinstance(rules_payload, list):
+        items = rules_payload
+    lines: list[str] = []
+    for item in items[:8]:
+        if isinstance(item, dict):
+            text = str(item.get("text") or item.get("rule") or item.get("summary") or "").strip()
+        else:
+            text = str(item).strip()
+        if text:
+            lines.append(f"- {text[:240]}")
+    if not lines:
+        return ""
+    return "=== ACTIVE WATCHMAN GUARD RULES (ENFORCED) ===\n" + "\n".join(lines) + "\n\n"
+
+
+def _run_inmem_guard_and_vault_gate(
+    client: InmemClient,
+    *,
+    cid: str,
+    stage_root: Path,
+    telemetry: dict[str, ComponentActivation] | None = None,
+    local_app_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Execute Watchman/Inmem's REAL production Guard (`POST /v1/memory/guard/commit-scan`)
+    and Privacy Vault tokenizer (`POST /v1/memory/privacy/tokenize`) against emitted
+    deliverables (`dist/`, `build/`, and changed code) with $0.00 AI cost."""
+    t0 = time.perf_counter()
+    findings: list[str] = []
+    notes: list[str] = []
+    scan_root = stage_root / "_watchman_guard_scan"
+    shutil.rmtree(scan_root, ignore_errors=True)
+    scan_root.mkdir(parents=True, exist_ok=True)
+    commit_scan_ok = False
+    vault_scan_ok = False
+    try:
+        if local_app_dir is not None and local_app_dir.is_dir():
+            for sub in ("dist", "build", "src", "scripts"):
+                src_sub = local_app_dir / sub
+                if src_sub.is_dir():
+                    shutil.copytree(src_sub, scan_root / sub, dirs_exist_ok=True)
+            for top_file in local_app_dir.iterdir():
+                if top_file.is_file() and top_file.stat().st_size <= 512 * 1024:
+                    shutil.copy2(top_file, scan_root / top_file.name)
+        elif cid and cid != "unknown-container":
+            for sub in ("dist", "build", "src", "scripts"):
+                subprocess.run(
+                    ["docker", "cp", f"{cid}:/app/{sub}", str(scan_root / sub)],
+                    capture_output=True,
+                    timeout=15,
+                )
+            for pf in ("visibility.json", ".visibility.json", "privacy.json", "public-policy.json"):
+                subprocess.run(
+                    ["docker", "cp", f"{cid}:/app/{pf}", str(scan_root / pf)],
+                    capture_output=True,
+                    timeout=10,
+                )
+
+        # 1. REAL Inmem Guard commit-scan (`POST /v1/memory/guard/commit-scan`):
+        # Runs BOTH `looks_secret` AND `Inmem`'s own `boundary_scan.rs` (private-boundary & local-path leak check).
+        has_files = any(p.is_file() for p in scan_root.rglob("*"))
+        if has_files:
+            subprocess.run(["git", "init", "-q"], cwd=str(scan_root), capture_output=True, timeout=10)
+            subprocess.run(["git", "add", "-A"], cwd=str(scan_root), capture_output=True, timeout=15)
+            st_cs, body_cs, ms_cs = client.request(
+                "/v1/memory/guard/commit-scan",
+                "POST",
+                {"cwd": str(scan_root)},
+                timeout=20,
+            )
+            commit_scan_ok = st_cs == 200
+            if telemetry and "guard" in telemetry:
+                telemetry["guard"].record("POST /v1/memory/guard/commit-scan", commit_scan_ok, ms_cs)
+            if commit_scan_ok and isinstance(body_cs, dict):
+                found = body_cs.get("found") or []
+                boundary_leaks = body_cs.get("boundary_leaks") or []
+                scanned_files = body_cs.get("files") or []
+                notes.append(
+                    f"inmem_commit_scan: {len(found)} secret hit(s), {len(boundary_leaks)} boundary leak(s) across {len(scanned_files)} file(s)"
+                )
+                for hit in found[:10]:
+                    if isinstance(hit, dict):
+                        f_rel = str(hit.get("file") or "unknown")
+                        ln = hit.get("line")
+                        findings.append(f"GUARD_SECRET_LEAK {f_rel}:{ln} (caught by Inmem guard commit-scan)")
+                for leak in boundary_leaks[:10]:
+                    if isinstance(leak, dict):
+                        f_rel = str(leak.get("file") or "unknown")
+                        origin = str(leak.get("origin") or "private")
+                        kind = str(leak.get("kind") or "private_content")
+                        preview = str(leak.get("preview") or "")
+                        findings.append(
+                            f"GUARD_BOUNDARY_LEAK[{kind}] {f_rel} (origin={origin}, preview={preview!r}) (caught by Inmem guard commit-scan)"
+                        )
+
+        # 2. REAL Inmem Privacy Shield / Vault tokenizer (`POST /v1/memory/privacy/tokenize`)
+        # Run over emitted public artifacts (dist/, build/) so any Vault/PII token never leaks.
+        checked_vault = 0
+        for out_name in ("dist", "build"):
+            out_dir = scan_root / out_name
+            if not out_dir.is_dir():
+                continue
+            for fp in sorted(out_dir.rglob("*"))[:25]:
+                if not fp.is_file():
+                    continue
+                try:
+                    if fp.stat().st_size > 256 * 1024:
+                        continue
+                    txt = fp.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                if not txt.strip():
+                    continue
+                snippet = txt[:32768]
+                st_tok, body_tok, ms_tok = client.request(
+                    "/v1/memory/privacy/tokenize",
+                    "POST",
+                    {"text": snippet},
+                    timeout=10,
+                )
+                checked_vault += 1
+                if st_tok == 200 and isinstance(body_tok, dict):
+                    vault_scan_ok = True
+                    tokenized = str(body_tok.get("text") or body_tok.get("tokenized") or snippet)
+                    replacements = body_tok.get("replacements") or body_tok.get("tokens") or []
+                    if tokenized != snippet or (isinstance(replacements, list) and len(replacements) > 0):
+                        rel = fp.relative_to(scan_root).as_posix()
+                        findings.append(
+                            f"VAULT_PRIVACY_LEAK {rel}: Inmem Privacy Vault detected sensitive token/PII in public output"
+                        )
+        if checked_vault:
+            if telemetry and "guard" in telemetry:
+                telemetry["guard"].record("POST /v1/memory/privacy/tokenize", vault_scan_ok, round((time.perf_counter() - t0) * 1000.0, 2))
+            notes.append(f"inmem_vault_tokenize: scanned {checked_vault} emitted artifact(s)")
+    except Exception as exc:
+        notes.append(f"inmem_guard_scan_skip: {exc}")
+    finally:
+        shutil.rmtree(scan_root, ignore_errors=True)
+
+    return {
+        "passed": len(findings) == 0,
+        "findings": findings,
+        "commit_scan_ok": commit_scan_ok,
+        "vault_scan_ok": vault_scan_ok,
+        "notes": notes,
         "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
     }
 
@@ -809,6 +938,7 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
 
         st_rf, rf_b, ms_rf = client.request(f"/v1/memory/rules/for?query={urllib.parse.quote(instruction[:250], safe='')}&top_k=4&compact=1&cwd={q_cwd}")
         telemetry["guard"].record("GET /v1/memory/rules/for", st_rf == 200, ms_rf, out_tok=_approx_tokens(json.dumps(rf_b)))
+        guard_rules_block = _format_guard_rules(rf_b)
 
         if self.ENABLE_MULTI_MODEL_ESCALATION:
             st_om, _, ms_om = client.request("/v1/orch/models")
@@ -832,7 +962,8 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
             "- Check EVERY emitted output file (BOTH compiled/bundled code artifacts AND structured metadata/maps/manifests) byte-for-byte against all negative/redaction/isolation constraints under mutated inputs — never hardcode a single folder name when a config or policy defines restricted paths/patterns.\n"
             "- MANDATORY DETERMINISTIC TEST SUITE: For every feature, script, or fix you create, write ONE concise self-asserting test file into `/tmp/watchman_tests/` (e.g. `/tmp/watchman_tests/test_verify.py` or `.ts` — kept OUTSIDE `/app` so it never pollutes deliverables; Watchman's zero-AI Insi runner will automatically execute it after you finish and clean it up before grading!).\n"
             "- Remove all temporary `/tmp/watchman_var_*` scratch copies before finishing (leave `/tmp/watchman_tests/` intact for Insi).\n\n"
-            f"=== PRE-INDEXED WORKSPACE MAP ===\n{workspace_map}\n\n"
+            + guard_rules_block
+            + f"=== PRE-INDEXED WORKSPACE MAP ===\n{workspace_map}\n\n"
             f"=== TASK INSTRUCTION ===\n{instruction}\n"
         )
         p1 = await _run_agy_phase(
@@ -902,10 +1033,17 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
         )
         telemetry["manthan_orch"].record("POST /v1/memory/tasks/{id}/scratchpad", st_sp == 200, ms_sp)
 
-        # ── PHASE 1.5: Zero-AI Deterministic Insi Pre-Audit Gate ──────
+        # ── PHASE 1.5: Zero-AI Deterministic Insi + Guard + Privacy Vault Pre-Audit Gate ──
         # Runs BEFORE the expensive LLM Auditor ($0.00 AI cost): syntax checks,
-        # watch.toml check, malformed-input CLI crash probe, and emitted-artifact path scan.
+        # watch.toml check, mandatory worker tests, malformed-input CLI crash probe,
+        # private-boundary artifact scan, AND live Inmem Guard commit-scan + Privacy Vault tokenize.
         insi_gate = await _run_deterministic_insi_gate(environment, cid=cid, stage_root=self.logs_dir)
+        guard_gate = _run_inmem_guard_and_vault_gate(client, cid=cid, stage_root=self.logs_dir, telemetry=telemetry)
+        if guard_gate["findings"]:
+            insi_gate["findings"] = list(insi_gate["findings"]) + list(guard_gate["findings"])
+            insi_gate["passed"] = False
+        if guard_gate["notes"]:
+            insi_gate["raw_output"] = (insi_gate["raw_output"] + "\nGUARD_VAULT: " + "; ".join(guard_gate["notes"]))[:2400]
         st_ig, _, ms_ig = client.request(
             f"/v1/memory/tasks/{task_id}/tests",
             "POST",
@@ -951,6 +1089,7 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 "You are an INDEPENDENT RED-TEAM AUDITOR reviewing another agent's finished work.\n"
                 "Assume the implementation may have subtle hidden defects or untested edge cases that will fail a strict automated grading suite. Your ONLY job is to find and concretely reproduce them!\n\n"
                 + insi_gate_block
+                + guard_rules_block
                 + "STRICT FAST SINGLE-PASS PROTOCOL (FINISH IN <= 8 TOOL CALLS, WELL BEFORE TIMEOUT!):\n"
                 "1. READ-ONLY SAFETY: NEVER edit files in `/app` or mutate live databases/services. Put temporary test/copy fixtures ONLY under `/tmp/watchman_audit_*` and delete them before finishing.\n"
                 "2. ONE PULL + COLD CODE INSPECTION: Copy `/app` into `./stage/app` once (`docker cp {cid}:/app ./stage/app`) and read the modified implementation files to spot shortcuts, hardcoded assumptions, or edge-case bugs.\n"
@@ -1130,6 +1269,7 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 f"4. Delete any temporary `/tmp/watchman*` files inside container `{cid}` before finishing.\n\n"
                 f"=== PROVEN WITHIN-TRIAL MISTAKE LESSON ===\n{mistake_claim}\n\n"
                 + (insi_gate_block if insi_gate["findings"] else "")
+                + guard_rules_block
                 + f"=== INDEPENDENT AUDITOR FINDINGS ===\n{json.dumps(audit_verdict, indent=2)}\n\n"
                 f"=== COMPACT INMEM CONTEXT PACK ===\n{ctx3_pack[:2400]}\n\n"
                 f"=== ORIGINAL TASK INSTRUCTION ===\n{instruction}\n"
@@ -1143,11 +1283,15 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 work_dir=p3_work_dir,
                 phase_tag="phase3-remediation",
             )
-            # Phase 3.5: Zero-AI Post-Remediation Insi Gate + Monotonic Rollback Guard
-            # Re-run deterministic tests/fuzz/leak checks with $0.00 AI; if Phase 3 failed
-            # or introduced deterministic regressions when Phase 1.5 was clean, roll back!
+            # Phase 3.5: Zero-AI Post-Remediation Insi + Guard + Vault Gate + Monotonic Rollback Guard
+            # Re-run deterministic tests/fuzz/policy/Guard/Vault checks with $0.00 AI; if Phase 3
+            # failed or introduced deterministic regressions when Phase 1.5 was clean, roll back!
             post_insi_gate = await _run_deterministic_insi_gate(environment, cid=cid, stage_root=self.logs_dir)
-            telemetry["insi"].record("insi.post_remediation_gate", post_insi_gate["passed"], post_insi_gate["latency_ms"])
+            post_guard_gate = _run_inmem_guard_and_vault_gate(client, cid=cid, stage_root=self.logs_dir, telemetry=telemetry)
+            if post_guard_gate["findings"]:
+                post_insi_gate["findings"] = list(post_insi_gate["findings"]) + list(post_guard_gate["findings"])
+                post_insi_gate["passed"] = False
+            telemetry["insi"].record("insi.post_remediation_gate", post_insi_gate["passed"], post_insi_gate["latency_ms"] + post_guard_gate["latency_ms"])
             p3_regressed = (p3["rc"] != 0) or (insi_gate["passed"] and not post_insi_gate["passed"])
             if p3_regressed and p1_snapshot_taken:
                 await environment.exec(

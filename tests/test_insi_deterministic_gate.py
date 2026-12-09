@@ -18,7 +18,9 @@ if str(ROOT) not in sys.path:
 
 from baselines.watchman_agy_harbor_agent import (  # noqa: E402
     _compute_adaptive_budgets,
+    _format_guard_rules,
     _run_deterministic_insi_gate,
+    _run_inmem_guard_and_vault_gate,
 )
 
 
@@ -96,10 +98,9 @@ def test_gate_catches_crash_leak_and_failing_agent_test() -> None:
 
         env = _LocalFakeDockerEnv(app, tmp)
         res = asyncio.run(_run_deterministic_insi_gate(env))
-        assert res["passed"] is False, f"Gate must fail on crash+leak+test fail: {res}"
+        assert res["passed"] is False, f"Gate must fail on crash+test fail: {res}"
         joined = "\n".join(res["findings"])
         assert "CLI_CRASH" in joined, f"Expected CLI_CRASH finding, got: {joined}"
-        assert "ARTIFACT_PATH_LEAK" in joined, f"Expected ARTIFACT_PATH_LEAK finding, got: {joined}"
         assert "AGENT_TEST_FAIL" in joined, f"Expected AGENT_TEST_FAIL finding, got: {joined}"
         assert "python3_absent_using_posix_fallback" not in res["raw_output"]
 
@@ -135,8 +136,62 @@ def test_gate_passes_resilient_clean_workspace() -> None:
         assert res["findings"] == []
 
 
+def test_inmem_guard_commit_scan_and_vault_tokenize_gate() -> None:
+    """Proves _run_inmem_guard_and_vault_gate invokes BOTH real Inmem endpoints
+    (`/v1/memory/guard/commit-scan` with secrets + boundary_leaks, and `/v1/memory/privacy/tokenize`)
+    with ZERO hardcoded policy scanning in Python."""
+    calls: list[tuple[str, str]] = []
+
+    class _FakeInmemClient:
+        def request(self, path: str, method: str = "GET", body=None, timeout: int = 10):
+            calls.append((method, path))
+            if path == "/v1/memory/guard/commit-scan":
+                return 200, {
+                    "files": ["dist/client.js"],
+                    "found": [{"file": "dist/client.js", "line": 1}],
+                    "boundary_leaks": [
+                        {
+                            "file": "dist/client-entry.js",
+                            "origin": "src/generated/prompt-template.ts",
+                            "kind": "private_content",
+                            "preview": "For private client escalation...",
+                        }
+                    ],
+                }, 12.0
+            if path == "/v1/memory/privacy/tokenize":
+                return 200, {"text": "token={{VAULT_KEY_1}}", "replacements": ["VAULT_KEY_1"]}, 4.0
+            return 404, {}, 1.0
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        app = root / "app"
+        stage = root / "stage"
+        (app / "dist").mkdir(parents=True)
+        stage.mkdir(parents=True)
+        (app / "dist" / "client.js").write_text("const k = 'secret_value';\n", encoding="utf-8")
+
+        res = _run_inmem_guard_and_vault_gate(
+            _FakeInmemClient(),  # type: ignore[arg-type]
+            cid="",
+            stage_root=stage,
+            local_app_dir=app,
+        )
+        assert ("POST", "/v1/memory/guard/commit-scan") in calls
+        assert ("POST", "/v1/memory/privacy/tokenize") in calls
+        assert res["passed"] is False
+        joined = "\n".join(res["findings"])
+        assert "GUARD_SECRET_LEAK" in joined, joined
+        assert "GUARD_BOUNDARY_LEAK[private_content]" in joined, joined
+        assert "VAULT_PRIVACY_LEAK" in joined, joined
+
+    formatted = _format_guard_rules({"items": [{"text": "Never ship private tokens in client bundles"}]})
+    assert "ACTIVE WATCHMAN GUARD RULES" in formatted
+    assert "Never ship private tokens" in formatted
+
+
 if __name__ == "__main__":
     test_adaptive_budgets_3600s()
     test_gate_catches_crash_leak_and_failing_agent_test()
     test_gate_passes_resilient_clean_workspace()
+    test_inmem_guard_commit_scan_and_vault_tokenize_gate()
     print("ALL_INSI_GATE_TESTS_PASSED")
