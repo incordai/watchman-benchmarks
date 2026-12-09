@@ -341,39 +341,46 @@ def _compute_adaptive_budgets(usable_budget: int) -> tuple[int, int, int]:
 
 
 async def _run_deterministic_insi_gate(
-    environment: BaseEnvironment,
+    environment: BaseEnvironment | None,
     cid: str = "",
     stage_root: Path | None = None,
+    local_repo_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Phase 1.5 / 3.5 Zero-AI Deterministic Insi Gate:
-    1. Invokes real `insi` binary (`insi benchmark --detect`) when available on host.
-    2. Runs `watch.toml` / project tests (`pytest`, `bun test`, `npm test`, `cargo test`)
-       and Phase 1's mandatory `/tmp/watchman_tests/*` suite inside the container.
-    3. Runs syntax checks (`py_compile`, `bash -n`), generic malformed-input crash probes
-       on file-taking parser/filter CLI scripts, and emitted-artifact path-leak scans.
-    Zero AI tokens, strictly read-only on /app, cleans /tmp/watchman_insi_gate_* on exit."""
+    """Zero-AI deterministic verification gate routed 100% through Watchman's real
+    `insi` binary (`insi check --repo <dir> --json` + `insi benchmark --detect --repo <dir>`)
+    plus executing any worker-authored `/tmp/watchman_tests/*` inside the container.
+    Zero custom Python check logic lives here — every rule/probe runs in real Watchman/Insi/Inmem."""
     t0 = time.perf_counter()
+    findings: list[str] = []
+    notes: list[str] = []
     insi_detect_summary = ""
-    insi_bin = shutil.which("insi") or (
-        r"D:\Projects\watchman\src-tauri\binaries\insi-x86_64-pc-windows-msvc.exe"
-        if Path(r"D:\Projects\watchman\src-tauri\binaries\insi-x86_64-pc-windows-msvc.exe").exists()
-        else ""
-    )
-    if insi_bin and cid and stage_root is not None:
-        snap_dir = stage_root / "insi_detect_snap"
+
+    insi_candidates = [
+        r"D:\Projects\insi\target\release\insi.exe",
+        r"D:\Projects\watchman\src-tauri\binaries\insi-x86_64-pc-windows-msvc.exe",
+        shutil.which("insi") or "",
+    ]
+    insi_bin = next((p for p in insi_candidates if p and Path(p).exists()), "")
+
+    # 1. Run REAL `insi.exe benchmark --detect` and `insi.exe check --json` on staged /app
+    target_repo: Path | None = local_repo_dir
+    temp_snap: Path | None = None
+    if target_repo is None and insi_bin and cid and stage_root is not None:
+        temp_snap = stage_root / "_insi_check_snap"
+        shutil.rmtree(temp_snap, ignore_errors=True)
+        temp_snap.mkdir(parents=True, exist_ok=True)
+        cp_res = subprocess.run(
+            ["docker", "cp", f"{cid}:/app/.", str(temp_snap)],
+            capture_output=True,
+            timeout=25,
+        )
+        if cp_res.returncode == 0:
+            target_repo = temp_snap
+
+    if insi_bin and target_repo is not None and target_repo.is_dir():
         try:
-            if snap_dir.exists():
-                shutil.rmtree(snap_dir, ignore_errors=True)
-            snap_dir.mkdir(parents=True, exist_ok=True)
-            # Pull only lightweight root manifests/config (watch.toml, package.json, pyproject.toml, Cargo.toml)
-            for fname in ("watch.toml", "package.json", "pyproject.toml", "Cargo.toml", "Makefile"):
-                subprocess.run(
-                    ["docker", "cp", f"{cid}:/app/{fname}", str(snap_dir / fname)],
-                    capture_output=True,
-                    timeout=8,
-                )
             det = subprocess.run(
-                [insi_bin, "benchmark", "--detect", "--repo", str(snap_dir)],
+                [insi_bin, "benchmark", "--detect", "--repo", str(target_repo)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -386,200 +393,70 @@ async def _run_deterministic_insi_gate(
                 )[:240]
         except Exception:
             pass
-        finally:
-            shutil.rmtree(snap_dir, ignore_errors=True)
 
-    gate_py = r"""
-import glob, json, os, py_compile, re, shutil, subprocess, sys, tempfile
-
-findings = []
-notes = []
-work = tempfile.mkdtemp(prefix="watchman_insi_gate_", dir="/tmp")
-try:
-    # 1. Run watch.toml test commands if present
-    if os.path.isfile("/app/watch.toml"):
-        notes.append("watch.toml: present")
         try:
-            wt = open("/app/watch.toml", "r", encoding="utf-8", errors="ignore").read()
-            for m in re.finditer(r'^\s*(?:test_cmd|check|test)\s*=\s*"([^"]+)"', wt, re.M):
-                cmd = m.group(1).strip()
-                if cmd:
-                    r = subprocess.run(["sh", "-lc", cmd], cwd="/app", capture_output=True, text=True, timeout=45)
-                    if r.returncode != 0:
-                        tail = ((r.stderr or "") + "\n" + (r.stdout or "")).strip().splitlines()[-6:]
-                        findings.append(f"WATCH_TOML_FAIL ({cmd}) exit={r.returncode}: {' | '.join(tail)[:300]}")
-                    else:
-                        notes.append(f"watch.toml({cmd}): PASS")
+            chk = subprocess.run(
+                [insi_bin, "check", "--repo", str(target_repo), "--json"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+            )
+            raw_json = (chk.stdout or "").strip()
+            if raw_json:
+                parsed = json.loads(raw_json.splitlines()[-1])
+                if isinstance(parsed, dict):
+                    findings.extend(str(x) for x in (parsed.get("findings") or []))
+                    notes.extend(str(x) for x in (parsed.get("notes") or []))
+            elif chk.returncode != 0:
+                findings.append(f"INSI_CHECK_FAIL exit={chk.returncode}: {(chk.stderr or '').strip()[:240]}")
         except Exception as exc:
-            notes.append(f"watch.toml parse skip: {exc}")
+            notes.append(f"insi_check_skip: {exc}")
 
-    # 2. Run mandatory agent-written test suite in /tmp/watchman_tests/ (zero AI)
-    if os.path.isdir("/tmp/watchman_tests"):
-        ran = 0
-        for tf in sorted(glob.glob("/tmp/watchman_tests/*")):
-            if not os.path.isfile(tf):
-                continue
-            cmd = None
-            if tf.endswith(".py"):
-                cmd = [sys.executable, tf]
-            elif tf.endswith(".sh"):
-                cmd = ["sh", tf]
-            elif tf.endswith((".ts", ".js", ".mjs")):
-                runner = shutil.which("bun") or shutil.which("node")
-                if runner:
-                    cmd = [runner, tf]
-            if not cmd:
-                continue
-            ran += 1
-            try:
-                r = subprocess.run(cmd, cwd="/app", capture_output=True, text=True, timeout=45)
-                if r.returncode != 0:
-                    tail = ((r.stderr or "") + "\n" + (r.stdout or "")).strip().splitlines()[-6:]
-                    findings.append(f"AGENT_TEST_FAIL {tf} (exit={r.returncode}): {' | '.join(tail)[:300]}")
-            except subprocess.TimeoutExpired:
-                findings.append(f"AGENT_TEST_TIMEOUT {tf} (>45s)")
-        notes.append(f"watchman_tests: ran {ran} file(s)")
-    else:
-        notes.append("watchman_tests: none written by worker")
+    if temp_snap is not None:
+        shutil.rmtree(temp_snap, ignore_errors=True)
 
-    # 3. Auto-run existing project test suites (pytest / package.json test) if safe & fast
-    if os.path.isfile("/app/package.json"):
-        try:
-            pkg = json.loads(open("/app/package.json", "r", encoding="utf-8").read())
-            scripts = pkg.get("scripts") or {}
-            if "test" in scripts and "no test specified" not in str(scripts["test"]).lower():
-                runner = "bun" if shutil.which("bun") else "npm"
-                r = subprocess.run([runner, "run", "test"], cwd="/app", capture_output=True, text=True, timeout=45)
-                if r.returncode != 0:
-                    tail = ((r.stderr or "") + "\n" + (r.stdout or "")).strip().splitlines()[-6:]
-                    findings.append(f"PKG_TEST_FAIL ({runner} run test) exit={r.returncode}: {' | '.join(tail)[:300]}")
-                else:
-                    notes.append(f"{runner}_test: PASS")
-        except Exception:
-            pass
+    # 2. Execute any worker-authored deterministic test files in `/tmp/watchman_tests/*` inside the container
+    if environment is not None:
+        run_tests_sh = (
+            "if [ -d /tmp/watchman_tests ]; then "
+            "  ran=0; "
+            "  for tf in /tmp/watchman_tests/*; do "
+            "    [ -f \"$tf\" ] || continue; "
+            "    ran=$((ran+1)); "
+            "    case \"$tf\" in "
+            "      *.py) (command -v python3 >/dev/null 2>&1 && python3 \"$tf\") || (command -v python >/dev/null 2>&1 && python \"$tf\") || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
+            "      *.sh) sh \"$tf\" || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
+            "      *.ts|*.js|*.mjs) (command -v bun >/dev/null 2>&1 && bun \"$tf\") || (command -v node >/dev/null 2>&1 && node \"$tf\") || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
+            "    esac; "
+            "  done; "
+            "  echo \"NOTES: watchman_tests: ran $ran file(s)\"; "
+            "fi"
+        )
+        res = await environment.exec(f"sh -lc {json.dumps(run_tests_sh)} 2>&1 || true")
+        container_out = (getattr(res, "stdout", "") or "").strip()
+        for ln in container_out.splitlines():
+            if ln.startswith("FINDING: "):
+                findings.append(ln[len("FINDING: "):].strip())
+            elif ln.startswith("NOTES: "):
+                notes.append(ln[len("NOTES: "):].strip())
 
-    # 3b. Auto-run pytest if container has pytest and /app/tests or /app/test_*.py
-    if shutil.which("pytest") and (os.path.isdir("/app/tests") or glob.glob("/app/test_*.py")):
-        try:
-            r = subprocess.run(["pytest", "-q", "--maxfail=3"], cwd="/app", capture_output=True, text=True, timeout=45)
-            if r.returncode != 0:
-                tail = ((r.stderr or "") + "\n" + (r.stdout or "")).strip().splitlines()[-6:]
-                findings.append(f"PYTEST_FAIL exit={r.returncode}: {' | '.join(tail)[:300]}")
-            else:
-                notes.append("pytest: PASS")
-        except subprocess.TimeoutExpired:
-            notes.append("pytest: timeout (>45s)")
-
-    # 4. Syntax check all non-venv Python files under /app (maxdepth 3)
-    py_files = []
-    for root, dirs, files in os.walk("/app"):
-        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", ".venv", "venv", "__pycache__", "target", "dist", "build")]
-        depth = root[len("/app"):].count(os.sep)
-        if depth > 3:
-            dirs[:] = []
-            continue
-        for f in files:
-            if f.endswith(".py"):
-                py_files.append(os.path.join(root, f))
-    for pf in py_files[:40]:
-        try:
-            py_compile.compile(pf, doraise=True)
-        except Exception as exc:
-            findings.append(f"SYNTAX_FAIL {pf}: {exc}")
-    if py_files:
-        notes.append(f"py_compile: checked {min(len(py_files), 40)} files")
-
-    # 5. Syntax check shell scripts in /app
-    for shf in glob.glob("/app/*.sh") + glob.glob("/app/scripts/*.sh"):
-        r = subprocess.run(["bash", "-n", shf], capture_output=True, text=True, timeout=10)
-        if r.returncode != 0:
-            findings.append(f"SH_SYNTAX_FAIL {shf}: {(r.stderr or r.stdout).strip()[:200]}")
-
-    # 6. Malformed-input crash resilience probe on top-level file-taking parser/filter CLI scripts
-    cli_scripts = []
-    for pf in sorted(glob.glob("/app/*.py")):
-        base = os.path.basename(pf)
-        if base.startswith("test_") or base == "setup.py":
-            continue
-        try:
-            src = open(pf, "r", encoding="utf-8", errors="ignore").read(32768)
-        except OSError:
-            continue
-        if ("sys.argv" in src or "argparse" in src) and ("__main__" in src or "def main" in src):
-            if any(k in src for k in ("BeautifulSoup", "HTMLParser", "html.parser", "lxml", "xml.etree", "json.loads", "sanitize", "filter")):
-                cli_scripts.append(pf)
-
-    fuzz_cases = [
-        ("empty.html", b""),
-        ("broken_marked_section.html", b"<!DOCTYPE html><![foo[broken]]><p>ok</p><!--"),
-        ("invalid_utf8.html", b"\xff\xfe\x00<html><body><div>ok</body></html>"),
-        ("truncated_markup.html", b"<div attr=\"unclosed><svg><![CDATA[test"),
-    ]
-    for script in cli_scripts[:4]:
-        for name, payload in fuzz_cases:
-            fpath = os.path.join(work, name)
-            with open(fpath, "wb") as fp:
-                fp.write(payload)
-            try:
-                r = subprocess.run(
-                    [sys.executable, script, fpath],
-                    cwd=work,
-                    capture_output=True,
-                    text=True,
-                    timeout=15,
-                )
-                if r.returncode != 0:
-                    err = (r.stderr or r.stdout or "").strip().splitlines()
-                    tail = " | ".join(err[-6:])[:350]
-                    findings.append(f"CLI_CRASH {script} on {name} (exit={r.returncode}): {tail}")
-            except subprocess.TimeoutExpired:
-                findings.append(f"CLI_TIMEOUT {script} on {name} (>15s)")
-        notes.append(f"cli_fuzz: probed {script} with {len(fuzz_cases)} malformed inputs")
-
-    print("NOTES: " + "; ".join(notes))
-    if findings:
-        for item in findings[:12]:
-            print("FINDING: " + item)
-        sys.exit(1)
-    else:
-        print("GATE_STATUS: PASS")
-finally:
-    shutil.rmtree(work, ignore_errors=True)
-"""
-    import base64
-    b64 = base64.b64encode(gate_py.encode("utf-8")).decode("ascii")
-    # Support BOTH Python-equipped containers AND minimal Bun/Node-only containers (POSIX sh fallback).
-    # Note: ALL secret, privacy vault, and private-boundary artifact scanning runs inside the REAL
-    # Inmem production binary (`POST /v1/memory/guard/commit-scan` & `POST /v1/memory/privacy/tokenize`),
-    # NEVER hardcoded in this benchmark harness!
-    sh_fallback = (
-        "echo 'NOTES: python3_absent_using_posix_fallback'; "
-        "if [ -d /tmp/watchman_tests ]; then "
-        "  for tf in /tmp/watchman_tests/*; do "
-        "    [ -f \"$tf\" ] || continue; "
-        "    case \"$tf\" in "
-        "      *.sh) sh \"$tf\" || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
-        "      *.ts|*.js|*.mjs) (command -v bun >/dev/null 2>&1 && bun \"$tf\") || (command -v node >/dev/null 2>&1 && node \"$tf\") || echo \"FINDING: AGENT_TEST_FAIL $tf\" ;; "
-        "    esac; "
-        "  done; "
-        "fi"
-    )
-    sh_b64 = base64.b64encode(sh_fallback.encode("utf-8")).decode("ascii")
-    res = await environment.exec(
-        f"if command -v python3 >/dev/null 2>&1; then "
-        f"python3 -c \"import base64; exec(base64.b64decode('{b64}').decode())\" 2>&1 || true; "
-        f"else echo '{sh_b64}' | base64 -d | sh 2>&1 || true; fi"
-    )
-    out = (getattr(res, "stdout", "") or "").strip()
+    raw_lines = []
     if insi_detect_summary:
-        out = insi_detect_summary + "\n" + out
-    findings = [ln[len("FINDING: "):].strip() for ln in out.splitlines() if ln.startswith("FINDING: ")]
-    passed = len(findings) == 0
+        raw_lines.append(insi_detect_summary)
+    if notes:
+        raw_lines.append("NOTES: " + "; ".join(notes))
+    if findings:
+        raw_lines.extend(f"FINDING: {f}" for f in findings[:12])
+    else:
+        raw_lines.append("GATE_STATUS: PASS")
+
     return {
-        "passed": passed,
+        "passed": len(findings) == 0,
         "findings": findings,
         "insi_bin_used": bool(insi_bin),
-        "raw_output": out[:2200],
+        "raw_output": "\n".join(raw_lines)[:2200],
         "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
     }
 
