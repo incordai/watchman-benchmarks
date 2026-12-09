@@ -6,11 +6,11 @@ so evaluations run cleanly with ZERO Codex quota consumption and 100% official H
 isolation and verification on Terminal-Bench 4.1 (`terminal-bench/terminal-bench@4.1.0`).
 
 Agents Provided:
-  - `NativeAgyHarborAgent` (Config A):
-      Unmodified `agy` baseline on the raw Terminal-Bench instruction inside the Harbor container.
+  - `NativeTerminalBenchAgent` (Config A):
+      Unmodified baseline on the raw Terminal-Bench instruction inside the Harbor container.
       Zero Watchman, zero Inmem, zero Mistake Lessons, zero Auditor, zero Phase 3 Remediation.
-  - `WatchmanProdAgyHarborAgent` (Config E — Same-Model):
-      Same `agy` model + ALL 10 Watchman Production Optimizations wired to live task-isolated `inmem`:
+  - `WatchmanTerminalBenchAgent` (Config E — Same-Model):
+      Same model + ALL 10 Watchman Production Optimizations wired to live task-isolated `inmem`:
         1. Task-isolated live `inmem` project per trial (`POST /v1/memory/registry/projects`)
         2. Compact symbol-pinned session handouts & automatic context compaction (`/v1/memory/handoff`)
         3. Within-trial Proven Mistake Lessons (`POST /v1/memory/lesson_write`, `kind="mistake"`)
@@ -22,7 +22,7 @@ Agents Provided:
         8. Haru stalled-agent / thrashing / premature-surrender monitor
         9. Fast hybrid/deterministic retrieval (`rerank=false`, `/orient`, `/handoff`)
        10. Complete separated telemetry (`watchman_production_telemetry.json` + Harbor `AgentContext`)
-  - `WatchmanMultiModelAgyHarborAgent` (Separate Multi-Model Routing Arm):
+  - `WatchmanMultiModelTerminalBenchAgent` (Separate Multi-Model Routing Arm):
       Config E + Smart Model Escalation (`/v1/orch/models`): runs Phase 1 on `gemini-4-carbon-high`
       and escalates Phase 3 Remediation to `claude-opus-5-5-high` ONLY when Auditor returns `FAIL`
       or Haru flags stall/surrender.
@@ -626,8 +626,8 @@ def _run_inmem_guard_and_vault_gate(
     }
 
 
-class NativeAgyHarborAgent(BaseAgent):
-    """Config A: Native unmodified `agy` baseline running on Harbor Terminal-Bench 4.1."""
+class NativeTerminalBenchAgent(BaseAgent):
+    """Config A: Native unmodified baseline running on Harbor Terminal-Bench 4.1."""
 
     if _HarborAgentCapabilities is not None:
         capabilities = _HarborAgentCapabilities(mcp_servers=True)
@@ -648,7 +648,7 @@ class NativeAgyHarborAgent(BaseAgent):
 
     @staticmethod
     def name() -> str:
-        return "native-agy-config-a"
+        return "native-terminal-bench"
 
     def version(self) -> str:
         return "1.0.0"
@@ -698,8 +698,8 @@ class NativeAgyHarborAgent(BaseAgent):
         )
 
 
-class WatchmanProdAgyHarborAgent(BaseAgent):
-    """Config E: Full Production Watchman + Inmem + Mistake Lessons + Adaptive Cold Auditor powered by `agy`."""
+class WatchmanTerminalBenchAgent(BaseAgent):
+    """Config E: Full Production Watchman + Inmem + Mistake Lessons + Adaptive Cold Auditor on Terminal-Bench 4.1."""
 
     CONFIG_ID: str = "E"
     ENABLE_MULTI_MODEL_ESCALATION: bool = False
@@ -736,10 +736,10 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
 
     @staticmethod
     def name() -> str:
-        return "watchman-prod-agy-config-e"
+        return "watchman-terminal-bench"
 
     def version(self) -> str:
-        return f"3.1.0-agy-{self.CONFIG_ID.lower()}"
+        return f"3.1.0-tb41-{self.CONFIG_ID.lower()}"
 
     async def setup(self, environment: BaseEnvironment) -> None:
         return None
@@ -1282,7 +1282,7 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
         )
 
 
-class WatchmanMultiModelAgyHarborAgent(WatchmanProdAgyHarborAgent):
+class WatchmanMultiModelTerminalBenchAgent(WatchmanTerminalBenchAgent):
     """Cross-Family Watchman Orchestration: Unchained Phase 1 (`gemini-4-neon-high`) -> Pre-Audit Snapshot -> Unanchored Cross-Family Red-Team Auditor (`claude-opus-5-5-high`) -> Rollback-Protected Surgical Remediation (`claude-opus-5-5-high`) ONLY on concrete proven failure."""
 
     CONFIG_ID: str = "E-multimodel"
@@ -1298,4 +1298,4 @@ class WatchmanMultiModelAgyHarborAgent(WatchmanProdAgyHarborAgent):
 
     @staticmethod
     def name() -> str:
-        return "watchman-multimodel-agy"
+        return "watchman-multimodel-terminal-bench"

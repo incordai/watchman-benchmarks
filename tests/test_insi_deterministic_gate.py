@@ -1,7 +1,7 @@
 """Self-asserting verification test proving Watchman's Phase 1.5/3.5 Zero-AI Gate
 routes 100% through REAL Watchman binaries (`insi.exe check --json`, `insi.exe benchmark --detect`,
 and Inmem `/v1/memory/guard/commit-scan` + `/v1/memory/privacy/tokenize` + `/v1/memory/rules/for`)
-with ZERO hardcoded Python checkers inside baselines/watchman_agy_harbor_agent.py."""
+with ZERO hardcoded Python checkers inside baselines/watchman_terminal_bench_agent.py."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from baselines.watchman_agy_harbor_agent import (  # noqa: E402
+from baselines.watchman_terminal_bench_agent import (  # noqa: E402
     _compute_adaptive_budgets,
     _format_guard_rules,
     _run_deterministic_insi_gate,

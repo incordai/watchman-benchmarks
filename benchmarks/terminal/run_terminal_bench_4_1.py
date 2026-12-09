@@ -1,4 +1,4 @@
-"""Run controlled Terminal-Bench 4.1 evaluations via Harbor + `agy` + isolated Dec 6 `inmem`.
+"""Run controlled Terminal-Bench 4.1 evaluations via Harbor + isolated production `inmem`.
 
 Starts a dedicated, isolated `inmem` instance on a non-9180 port (writing `memory-config.toml`
 and setting `MEMORY_SERVICE_BIND`), runs Harbor for the selected arm/model/tasks, prints a full
@@ -25,9 +25,9 @@ DEFAULT_INMEM_BIN = Path(r"D:\Projects\watchman\target\release\inmem.exe")
 DEFAULT_DATASET_PATH = ROOT / ".tmp-bench" / "tb41-check" / "terminal-bench"
 
 ARM_IMPORT_PATHS: dict[str, str] = {
-    "A": "baselines.watchman_agy_harbor_agent:NativeAgyHarborAgent",
-    "E": "baselines.watchman_agy_harbor_agent:WatchmanProdAgyHarborAgent",
-    "E-multimodel": "baselines.watchman_agy_harbor_agent:WatchmanMultiModelAgyHarborAgent",
+    "A": "baselines.watchman_terminal_bench_agent:NativeTerminalBenchAgent",
+    "E": "baselines.watchman_terminal_bench_agent:WatchmanTerminalBenchAgent",
+    "E-multimodel": "baselines.watchman_terminal_bench_agent:WatchmanMultiModelTerminalBenchAgent",
 }
 
 
@@ -193,7 +193,7 @@ def _summarize_job(job_dir: Path) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Harbor Terminal-Bench 4.1 via agy + isolated Dec 6 inmem")
+    parser = argparse.ArgumentParser(description="Run Harbor Terminal-Bench 4.1 with Watchman + isolated inmem")
     parser.add_argument("--arm", choices=list(ARM_IMPORT_PATHS.keys()), default="E")
     parser.add_argument("--model", default="gemini-4-neon-xhigh")
     parser.add_argument("--tasks", nargs="+", required=True, help="Task names to run")
@@ -284,8 +284,8 @@ def main() -> int:
             summary["arm"] = args.arm
             summary["model"] = args.model
             summary["harbor_rc"] = rc
-            (job_dir / "tb41_agy_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-            print("\n=== TB 4.1 AGY JOB SUMMARY ===")
+            (job_dir / "terminal_bench_4_1_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+            print("\n=== TERMINAL-BENCH 4.1 JOB SUMMARY ===")
             print(json.dumps(summary, indent=2))
         return rc
     finally:
