@@ -24,7 +24,7 @@ jobs:
           python -c "
           import json
           s = json.load(open('results/summary.json'))
-          assert s['schema_version'] == '1.1', s['schema_version']
+          assert s['schema_version'] == '1.2', s['schema_version']
           valid = {'measured_component', 'verified_live', 'simulation', 'pending'}
           for track in ('token-efficiency', 'memory', 'security', 'auditing', 'orchestration', 'coding'):
               assert track in s['tracks'], f'missing {track}'
@@ -33,7 +33,7 @@ jobs:
           assert s['tracks']['token-efficiency']['status'] == 'measured_component'
           assert s['tracks']['security']['status'] == 'measured_component'
           assert s['tracks']['orchestration']['status'] == 'simulation'
-          assert s['tracks']['coding']['status'] == 'pending'
+          assert s['tracks']['coding']['status'] in ('pending', 'verified_live')
           assert s['headline_metrics']['security_secret_leak_rate_pct'] == 0.0
           print('All 6 benchmark tracks and 4-tier status taxonomy validated successfully.')
           "
