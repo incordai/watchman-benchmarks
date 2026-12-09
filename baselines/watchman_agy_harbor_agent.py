@@ -791,6 +791,22 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
             ctx3_pack = str(ctx3_b.get("pack", "")) if isinstance(ctx3_b, dict) else handoff_retrieved
 
             phase3_budget_eff = max(120, remaining_after_p2)
+            # Carry over any Phase 2 auditor repro scripts (e.g. ./stage/audit_check.sh)
+            # into Phase 3's ./stage directory so `repro_command` runs verbatim in Phase 3.
+            p3_work_dir = self.logs_dir / "agy_p3"
+            p2_stage_dir = self.logs_dir / "agy_p2" / "stage"
+            p3_stage_dir = p3_work_dir / "stage"
+            p3_stage_dir.mkdir(parents=True, exist_ok=True)
+            if p2_stage_dir.is_dir():
+                for item in p2_stage_dir.iterdir():
+                    dst = p3_stage_dir / item.name
+                    try:
+                        if item.is_dir():
+                            shutil.copytree(item, dst, dirs_exist_ok=True)
+                        elif item.is_file():
+                            shutil.copy2(item, dst)
+                    except OSError:
+                        pass
             # W6: Evidence-gated escalation — only escalate to expensive top-tier model
             # when Phase 1 actually failed OR auditor supplied a verified reproducer.
             rem_model = self.escalation_model if (self.escalation_model and (p1_incomplete or has_verified_repro)) else base_model
@@ -800,8 +816,8 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 "The Cross-Family Auditor reproduced concrete failing requirements below.\n"
                 "1. SURGICAL FIX ONLY: Preserve working code from Phase 1 — avoid unnecessary full rewrites and do not break passing behavior.\n"
                 "2. Pull only the needed target file(s) into `./stage`, fix EVERY concrete failing requirement reproduced by the Auditor, push back via `docker cp`, and rebuild/regenerate all required outputs. CRITICAL: NEVER 'fix' a leak or sanitization defect by making the build/command abort or exit non-zero on valid mutated inputs — the command MUST succeed (exit 0) and preserve required runtime behavior while stripping/eliminating/redacting forbidden private content, unused constants, generated text, and local paths from emitted outputs and metadata.\n"
-                "3. Re-run BOTH the previously failing auditor repro AND all previously passing checks to prove ZERO regressions.\n"
-                "4. Delete any temporary `/tmp/watchman*` files inside container `{cid}` before finishing.\n\n"
+                "3. Re-run BOTH the previously failing auditor repro (any auditor scripts from Phase 2 are already staged in `./stage/`) AND all previously passing checks to prove ZERO regressions.\n"
+                f"4. Delete any temporary `/tmp/watchman*` files inside container `{cid}` before finishing.\n\n"
                 f"=== PROVEN WITHIN-TRIAL MISTAKE LESSON ===\n{mistake_claim}\n\n"
                 f"=== INDEPENDENT AUDITOR FINDINGS ===\n{json.dumps(audit_verdict, indent=2)}\n\n"
                 f"=== COMPACT INMEM CONTEXT PACK ===\n{ctx3_pack[:2400]}\n\n"
@@ -813,7 +829,7 @@ class WatchmanProdAgyHarborAgent(BaseAgent):
                 model=rem_model,
                 effort=self.remediation_effort,
                 timeout_sec=phase3_budget_eff,
-                work_dir=self.logs_dir / "agy_p3",
+                work_dir=p3_work_dir,
                 phase_tag="phase3-remediation",
             )
             # Monotonic rollback guard: if Phase 3 timed out or failed, restore Phase 1's clean snapshot!
