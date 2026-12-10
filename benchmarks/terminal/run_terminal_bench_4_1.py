@@ -113,6 +113,7 @@ def _completed_tasks_in_job(job_dir: Path) -> set[str]:
             name = str(r.get("task_name") or "").strip()
             if name:
                 done.add(name)
+                done.add(name.split("/")[-1])
         except Exception:
             continue
     return done
