@@ -1,0 +1,29 @@
+# 1-task live ATIF smoke-test config on native x86_64 Windows Docker (zero QEMU).
+#
+# Uses canonical `terminal-bench/terminal-bench@4.1.0`, `timeout_multiplier: 1.0`,
+# ZERO agent/verifier/environment overrides (matching SUBMIT.md static_analysis.py),
+# and Watchman's logged-in Antigravity OAuth pool (zero GEMINI_API_KEY).
+
+job_name: watchman-tb41-win-smoke-atif
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+datasets:
+  - name: terminal-bench/terminal-bench
+    version: "4.1.0"
+    task_names:
+      - terminal-bench/bun-sourcemap-leak
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
+      binaries_dir: D:/Projects/watchman-benchmarks/.linux-bins
+      watchman_accounts_dir: D:/Projects/watchman-benchmarks/.watchman-oauth

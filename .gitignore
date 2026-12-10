@@ -18,4 +18,6 @@ Thumbs.db
 jobs/
 bench_harbor_trials/
 bench_sandbox_project/
+.linux-bins/
+.watchman-oauth/
 *.log
