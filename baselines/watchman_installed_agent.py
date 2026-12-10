@@ -153,6 +153,10 @@ class WatchmanInstalledOptions(InstalledAgentOptions):
         default=None,
         description="Optional local Linux `insi` binary to upload into the container during install().",
     )
+    binaries_dir: str | None = Field(
+        default=None,
+        description="Optional local directory containing arch-named Linux binaries (`inmem-linux-x86_64`, `inmem-linux-aarch64`, `insi-linux-x86_64`, `insi-linux-aarch64`) auto-selected by container `uname -m`.",
+    )
     inmem_release_url: str | None = Field(
         default=None,
         description="Override HTTPS URL for fetching Linux `inmem` inside the container.",
@@ -556,9 +560,24 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                 command="curl -fsSL https://antigravity.google/cli/install.sh | bash",
             )
 
+        # Detect container architecture once so local `binaries_dir` uploads match container arch cleanly.
+        arch_res = await self.exec_as_agent(environment, command="uname -m")
+        raw_arch = (arch_res.stdout or "").strip().lower()
+        bin_arch = "aarch64" if raw_arch in ("aarch64", "arm64") else "x86_64"
+
+        def _resolve_local_bin(explicit: str | None, tool: str) -> str | None:
+            if explicit and Path(explicit).is_file():
+                return explicit
+            if self.options.binaries_dir:
+                cand = Path(self.options.binaries_dir) / f"{tool}-linux-{bin_arch}"
+                if cand.is_file():
+                    return str(cand)
+            return None
+
         # 2. Install Linux `inmem` binary inside container (optional fallback if release not published yet)
-        if self.options.inmem_binary_path:
-            await environment.upload_file(self.options.inmem_binary_path, "/tmp/inmem_upload")
+        local_inmem = _resolve_local_bin(self.options.inmem_binary_path, "inmem")
+        if local_inmem:
+            await environment.upload_file(local_inmem, "/tmp/inmem_upload")
             await self.exec_as_agent(
                 environment,
                 command="install -m 755 /tmp/inmem_upload $HOME/.local/bin/inmem && rm -f /tmp/inmem_upload",
@@ -579,8 +598,9 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
             )
 
         # 3. Install Linux `insi` binary inside container
-        if self.options.insi_binary_path:
-            await environment.upload_file(self.options.insi_binary_path, "/tmp/insi_upload")
+        local_insi = _resolve_local_bin(self.options.insi_binary_path, "insi")
+        if local_insi:
+            await environment.upload_file(local_insi, "/tmp/insi_upload")
             await self.exec_as_agent(
                 environment,
                 command="install -m 755 /tmp/insi_upload $HOME/.local/bin/insi && rm -f /tmp/insi_upload",

@@ -1,0 +1,31 @@
+# 1-task live ATIF smoke-test config for official SUBMIT.md-compliant WatchmanInstalledAgent.
+#
+# Run on Mac (192.168.1.3) once `inmem-linux-aarch64` & `insi-linux-aarch64` finish building
+# and `GEMINI_API_KEY` + `harbor auth login` are set:
+#   PYTHONPATH=. harbor run --config configs/tb41_official_smoke.yaml
+#
+# Uses exact canonical `terminal-bench/terminal-bench@4.1.0`, `timeout_multiplier: 1.0`,
+# and ZERO agent/verifier/environment overrides (matching SUBMIT.md static_analysis.py).
+
+job_name: watchman-tb41-smoke-atif
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+datasets:
+  - name: terminal-bench/terminal-bench
+    version: "4.1.0"
+    task_names:
+      - interleaved-vigenere
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
+      binaries_dir: /Users/ravikash/Desktop/Projects/linux-builds/out
