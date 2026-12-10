@@ -177,6 +177,10 @@ class WatchmanInstalledOptions(InstalledAgentOptions):
         default=None,
         description="Optional local directory containing arch-named Linux binaries (`inmem-linux-x86_64`, `inmem-linux-aarch64`, `insi-linux-x86_64`, `insi-linux-aarch64`) auto-selected by container `uname -m`.",
     )
+    preferred_account: str | None = Field(
+        default=None,
+        description="Optional Watchman account label (e.g. 'Shinee') or account id under watchman_accounts_dir to pin for tests.",
+    )
     inmem_release_url: str | None = Field(
         default=None,
         description="Override HTTPS URL for fetching Linux `inmem` inside the container.",
@@ -584,8 +588,8 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     _ACCOUNT_COUNTER: ClassVar[int] = 0
 
     @classmethod
-    def _pick_watchman_oauth_token(cls, accounts_dir: str) -> Path:
-        """Select one logged-in Watchman Antigravity OAuth token file round-robin across trials."""
+    def _pick_watchman_oauth_token(cls, accounts_dir: str, preferred_account: str | None = None) -> Path:
+        """Select a logged-in Watchman Antigravity OAuth token file (pinned by label/id or round-robin)."""
         root = Path(accounts_dir)
         if not root.is_dir():
             raise ValueError(f"WatchmanInstalledAgent watchman_accounts_dir does not exist: {root}")
@@ -600,6 +604,25 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         )
         if not tokens:
             raise ValueError(f"No Watchman antigravity-oauth-token files found under: {root}")
+        if preferred_account:
+            want = preferred_account.strip().lower()
+            # Resolve label (e.g. "Shinee") via Watchman's provider-accounts.json next to provider-accounts/
+            meta_file = root.parent.parent / "provider-accounts.json"
+            target_ids: set[str] = {want}
+            if meta_file.is_file():
+                try:
+                    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                    for item in (meta.get("accounts") or {}).get("antigravity") or []:
+                        if isinstance(item, dict) and str(item.get("label") or "").strip().lower() == want:
+                            acc_id = str(item.get("id") or "").strip().lower()
+                            if acc_id:
+                                target_ids.add(acc_id)
+                except Exception:
+                    pass
+            for tok in tokens:
+                acc_dir = tok.parent.parent.parent.name.lower()
+                if acc_dir in target_ids:
+                    return tok
         idx = cls._ACCOUNT_COUNTER % len(tokens)
         cls._ACCOUNT_COUNTER += 1
         return tokens[idx]
@@ -666,7 +689,10 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         # Prefer Watchman's already-logged-in provider-accounts pool (uploading ONLY the single
         # isolated `antigravity-oauth-token` file — zero host conversations/memory/hooks bleed).
         if self.options.watchman_accounts_dir:
-            token_path = self._pick_watchman_oauth_token(self.options.watchman_accounts_dir)
+            token_path = self._pick_watchman_oauth_token(
+                self.options.watchman_accounts_dir,
+                preferred_account=self.options.preferred_account,
+            )
             tmp_dst = f"/tmp/agy_oauth_{uuid.uuid4().hex[:8]}"
             await environment.upload_file(str(token_path), tmp_dst)
             await self.exec_as_agent(
