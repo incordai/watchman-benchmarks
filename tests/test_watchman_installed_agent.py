@@ -248,3 +248,66 @@ def test_heartbeat_reallocation_updates_atif_model_and_phase_cmd_has_no_fixed_ca
         assert parsed.steps[0].model_name == "gemini-4-carbon"
         assert ctx.cost_usd is not None and ctx.cost_usd > 0.003
 
+
+# Topic: tests
+def test_check_submit_readiness_catches_multiplier_and_missing_atif() -> None:
+    """Verify check_submit_readiness.verify_job_dir accepts clean ATIF jobs and rejects non-compliant ones."""
+    from scripts.check_submit_readiness import verify_job_dir
+
+    with tempfile.TemporaryDirectory() as td:
+        job_dir = Path(td)
+        good_trial = job_dir / "task-a__good1"
+        (good_trial / "agent").mkdir(parents=True)
+        (good_trial / "result.json").write_text(
+            json.dumps(
+                {
+                    "task_name": "terminal-bench/task-a",
+                    "config": {
+                        "timeout_multiplier": 1.0,
+                        "agent": {"name": "watchman", "model_name": "google/gemini-4-hydrogen"},
+                        "verifier": {},
+                        "environment": {},
+                    },
+                    "verifier_result": {"rewards": {"reward": 1.0}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        # Missing trajectory.json on rewarded trial MUST fail
+        ok_missing, errs_missing, _ = verify_job_dir(job_dir)
+        assert not ok_missing
+        assert any("missing agent/trajectory.json" in e for e in errs_missing)
+
+        # Write valid ATIF trajectory -> MUST pass
+        agent = WatchmanInstalledAgent(logs_dir=good_trial / "agent", model_name="google/gemini-4-hydrogen")
+        (good_trial / "agent" / "watchman-phase1.stream.jsonl").write_text(
+            json.dumps({"event": "result", "result": {"response": "done", "usage": {"input_tokens": 10, "output_tokens": 5}}}),
+            encoding="utf-8",
+        )
+        agent.populate_context_post_run(AgentContext())
+        ok_good, errs_good, summary = verify_job_dir(job_dir)
+        assert ok_good, errs_good
+        assert summary["atif_valid_rewarded"] == 1
+
+        # Add a trial with forbidden agent_timeout_multiplier=2.0 -> MUST fail
+        bad_trial = job_dir / "task-b__bad1"
+        bad_trial.mkdir(parents=True)
+        (bad_trial / "result.json").write_text(
+            json.dumps(
+                {
+                    "task_name": "terminal-bench/task-b",
+                    "config": {
+                        "timeout_multiplier": 1.0,
+                        "agent_timeout_multiplier": 2.0,
+                        "agent": {"name": "watchman"},
+                    },
+                    "verifier_result": {"rewards": {"reward": 0.0}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        ok_bad, errs_bad, _ = verify_job_dir(job_dir)
+        assert not ok_bad
+        assert any("agent_timeout_multiplier=2.0" in e for e in errs_bad)
+
+
