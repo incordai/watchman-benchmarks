@@ -736,15 +736,20 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         env = self._build_auth_env()
         await self.exec_as_agent(environment, command=self._build_agy_settings_cmd())
 
-        # Start a fresh ephemeral in-container `inmem` instance isolated to this single trial.
+        # Start a fresh ephemeral in-container `inmem` instance isolated to this single trial
+        # (lean MEMORY_EMBED_MODE=none keeps memory footprint <100 MB inside task containers).
         trial_tmp = f"/tmp/watchman-trial-{uuid.uuid4().hex[:10]}"
         start_inmem_cmd = (
-            f"mkdir -p {shlex.quote(trial_tmp)} /logs/agent; "
+            f"mkdir -p {shlex.quote(trial_tmp)}/data /logs/agent; "
             f"if [ -x $HOME/.local/bin/inmem ]; then "
-            f"INCORD_DATA_DIR={shlex.quote(trial_tmp)} MEMORY_SERVICE_BIND=127.0.0.1:19180 "
-            f"nohup $HOME/.local/bin/inmem serve > {shlex.quote(trial_tmp)}/inmem.log 2>&1 & "
+            f"printf 'bind = \"127.0.0.1:19180\"\\ndata_dir = \"%s/data\"\\n' {shlex.quote(trial_tmp)} > {shlex.quote(trial_tmp)}/memory-config.toml; "
+            f"INCORD_HOME={shlex.quote(trial_tmp)} INCORD_DATA_DIR={shlex.quote(trial_tmp)} "
+            f"MEMORY_DATA_DIR={shlex.quote(trial_tmp)}/data MEMORY_SERVICE_BIND=127.0.0.1:19180 "
+            f"MEMORY_BIND=127.0.0.1:19180 MEMORY_LOG_PATH={shlex.quote(trial_tmp)}/inmem.log "
+            f"MEMORY_SYNC_AUTO=0 MEMORY_JOBS_INTERVAL_SECS=0 MEMORY_EMBED_MODE=none "
+            f"nohup $HOME/.local/bin/inmem serve > {shlex.quote(trial_tmp)}/inmem.stdout.log 2>&1 & "
             f"echo $! > {shlex.quote(trial_tmp)}/inmem.pid; "
-            "for _ in 1 2 3 4 5 6 7 8 9 10; do "
+            "for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do "
             "curl -fsS http://127.0.0.1:19180/v1/memory/health >/dev/null 2>&1 && break; sleep 0.3; "
             "done; "
             "fi"
