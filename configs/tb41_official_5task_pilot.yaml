@@ -1,0 +1,32 @@
+# 5-task local verification pilot config (NO --upload) for Mac (192.168.1.3).
+# Confirms >= 80% pass rate (4/5 or 5/5) on the 5 pilot tasks with unified `watchman`
+# + all 6 mandatory connectors + Phase 2 auditor fallback failover before launching
+# the full 66-task x 5-trial official --upload run.
+
+job_name: watchman-tb41-5task-pilot
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+datasets:
+  - name: terminal-bench/terminal-bench
+    version: "4.1.0"
+    task_names:
+      - terminal-bench/bun-sourcemap-leak
+      - terminal-bench/embedding-drift-monitor
+      - terminal-bench/html-js-filter
+      - terminal-bench/interleaved-vigenere
+      - terminal-bench/pretrain-shard-corruption
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
+      binaries_dir: /Users/ravikash/Desktop/Projects/linux-builds/out
+      watchman_accounts_dir: /Users/ravikash/Library/Application Support/ai.incord.watchman/provider-accounts/antigravity
