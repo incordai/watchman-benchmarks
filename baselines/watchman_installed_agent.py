@@ -147,7 +147,11 @@ class WatchmanInstalledOptions(InstalledAgentOptions):
     )
     agy_auth_dir: str | None = Field(
         default=None,
-        description="Optional clean directory holding Linux `agy login --no-browser` OAuth files (no GEMINI_API_KEY required).",
+        description="Optional single isolated Linux `agy` OAuth auth dir (no GEMINI_API_KEY required).",
+    )
+    watchman_accounts_dir: str | None = Field(
+        default=None,
+        description="Optional Watchman `provider-accounts/antigravity` dir holding already-logged-in `account-*/.gemini/antigravity-cli/antigravity-oauth-token` profiles (round-robined across trials, zero GEMINI_API_KEY).",
     )
     inmem_binary_path: str | None = Field(
         default=None,
@@ -295,7 +299,7 @@ def parse_agy_stream_to_atif_steps(
                 else:
                     unkeyed_usages.append(t)
 
-            if payload.get("step_done") or payload.get("done") or current_obs_results:
+            if payload.get("step_done") or payload.get("done") or payload.get("state") == "DONE" or current_obs_results:
                 step_m = None
                 if isinstance(usage, dict):
                     pt, ct, cached = _totals(usage)
@@ -499,8 +503,9 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     @classmethod
     @override
     def check_model_credentials(cls, connection, *, kwargs, env, explicit_env=None):
-        """Allow OAuth `agy -p` (`agy_auth_dir`) or ADC mode without requiring GEMINI_API_KEY."""
-        if (kwargs or {}).get("agy_auth_dir"):
+        """Allow Watchman logged-in Antigravity OAuth accounts, agy_auth_dir, or ADC without GEMINI_API_KEY."""
+        kw = kwargs or {}
+        if kw.get("watchman_accounts_dir") or kw.get("agy_auth_dir"):
             return
         if not parse_bool_env_value((env.get("AGY_ADC_AUTH") or "").strip() or "false", name="AGY_ADC_AUTH"):
             require_model_api_key(connection, cls.name())
@@ -546,6 +551,30 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         self._phase_models: dict[str, str] = {}
         self._instruction_text: str = ""
 
+    # Topic: Watchman multi-account OAuth token discovery
+    _ACCOUNT_COUNTER: ClassVar[int] = 0
+
+    @classmethod
+    def _pick_watchman_oauth_token(cls, accounts_dir: str) -> Path:
+        """Select one logged-in Watchman Antigravity OAuth token file round-robin across trials."""
+        root = Path(accounts_dir)
+        if not root.is_dir():
+            raise ValueError(f"WatchmanInstalledAgent watchman_accounts_dir does not exist: {root}")
+        tokens = sorted(
+            p
+            for p in (
+                d / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+                for d in root.iterdir()
+                if d.is_dir()
+            )
+            if p.is_file()
+        )
+        if not tokens:
+            raise ValueError(f"No Watchman antigravity-oauth-token files found under: {root}")
+        idx = cls._ACCOUNT_COUNTER % len(tokens)
+        cls._ACCOUNT_COUNTER += 1
+        return tokens[idx]
+
     # Topic: in-container tool installation
     @override
     async def install(self, environment: BaseEnvironment) -> None:
@@ -581,9 +610,22 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                 command="curl -fsSL https://antigravity.google/cli/install.sh | bash",
             )
 
-        # 1b. If using `agy -p` OAuth mode (no GEMINI_API_KEY), upload ONLY clean OAuth auth files
-        # from `agy_auth_dir` (never host conversations, brain, logs, or memory).
-        if self.options.agy_auth_dir:
+        # 1b. Native `agy -p` OAuth mode (zero GEMINI_API_KEY):
+        # Prefer Watchman's already-logged-in provider-accounts pool (uploading ONLY the single
+        # isolated `antigravity-oauth-token` file — zero host conversations/memory/hooks bleed).
+        if self.options.watchman_accounts_dir:
+            token_path = self._pick_watchman_oauth_token(self.options.watchman_accounts_dir)
+            tmp_dst = f"/tmp/agy_oauth_{uuid.uuid4().hex[:8]}"
+            await environment.upload_file(str(token_path), tmp_dst)
+            await self.exec_as_agent(
+                environment,
+                command=(
+                    "mkdir -p \"$HOME/.gemini/antigravity-cli\" && "
+                    f"install -m 600 {shlex.quote(tmp_dst)} \"$HOME/.gemini/antigravity-cli/antigravity-oauth-token\" && "
+                    f"rm -f {shlex.quote(tmp_dst)}"
+                ),
+            )
+        elif self.options.agy_auth_dir:
             auth_root = Path(self.options.agy_auth_dir)
             if not auth_root.is_dir():
                 raise ValueError(f"WatchmanInstalledAgent agy_auth_dir does not exist: {auth_root}")
@@ -666,8 +708,10 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         }
         raw_adc = self._get_env("AGY_ADC_AUTH")
         use_adc = bool(raw_adc and raw_adc.strip()) and parse_bool_env_value(raw_adc, name="AGY_ADC_AUTH")
-        if self.options.agy_auth_dir:
-            # Native `agy -p` OAuth mode using uploaded Linux OAuth credential files (no API key).
+        if self.options.watchman_accounts_dir or self.options.agy_auth_dir:
+            # Native `agy -p` OAuth mode using Watchman's isolated file-token storage (no API key).
+            env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
+            env["DBUS_SESSION_BUS_ADDRESS"] = ""
             return env
         if use_adc:
             env["AGY_ADC_AUTH"] = "true"
@@ -727,7 +771,7 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
             "allowNonWorkspaceAccess": True,
             "experimental": {"skills": True},
         }
-        if not self.options.agy_auth_dir and not use_adc and self.model_connection.api_key:
+        if not (self.options.watchman_accounts_dir or self.options.agy_auth_dir) and not use_adc and self.model_connection.api_key:
             cfg["modelProvider"] = "gateway" if use_gateway else "gemini"
         if custom_models:
             cfg["customModelsConfig"] = {
@@ -839,13 +883,15 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         # Start a fresh ephemeral in-container `inmem` instance isolated to this single trial
         # (lean MEMORY_EMBED_MODE=none keeps memory footprint <100 MB inside task containers).
         trial_tmp = f"/tmp/watchman-trial-{uuid.uuid4().hex[:10]}"
+        trial_admin_tok = f"trial-{uuid.uuid4().hex}"
         start_inmem_cmd = (
             f"mkdir -p {shlex.quote(trial_tmp)}/data /logs/agent; "
             f"if [ -x $HOME/.local/bin/inmem ]; then "
             f"printf 'bind = \"127.0.0.1:19180\"\\ndata_dir = \"%s/data\"\\n' {shlex.quote(trial_tmp)} > {shlex.quote(trial_tmp)}/memory-config.toml; "
             f"INCORD_HOME={shlex.quote(trial_tmp)} INCORD_DATA_DIR={shlex.quote(trial_tmp)} "
             f"MEMORY_DATA_DIR={shlex.quote(trial_tmp)}/data MEMORY_SERVICE_BIND=127.0.0.1:19180 "
-            f"MEMORY_BIND=127.0.0.1:19180 MEMORY_LOG_PATH={shlex.quote(trial_tmp)}/inmem.log "
+            f"MEMORY_BIND=127.0.0.1:19180 MEMORY_ADMIN_TOKEN={shlex.quote(trial_admin_tok)} "
+            f"MEMORY_LOG_PATH={shlex.quote(trial_tmp)}/inmem.log "
             f"MEMORY_SYNC_AUTO=0 MEMORY_JOBS_INTERVAL_SECS=0 MEMORY_EMBED_MODE=none "
             f"nohup $HOME/.local/bin/inmem serve > {shlex.quote(trial_tmp)}/inmem.stdout.log 2>&1 & "
             f"echo $! > {shlex.quote(trial_tmp)}/inmem.pid; "

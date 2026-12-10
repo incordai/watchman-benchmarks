@@ -370,5 +370,38 @@ def test_oauth_agy_print_mode_needs_zero_gemini_api_key() -> None:
         assert '"allowNonWorkspaceAccess": true' in settings_cmd
 
 
+# Topic: tests
+def test_watchman_multi_account_round_robin_and_file_token_env() -> None:
+    """Verify WatchmanInstalledAgent round-robins Watchman's logged-in Antigravity OAuth accounts with zero API key."""
+    with tempfile.TemporaryDirectory() as td:
+        acc_root = Path(td) / "antigravity"
+        for name in ("account-1", "account-2"):
+            cli_dir = acc_root / name / ".gemini" / "antigravity-cli"
+            cli_dir.mkdir(parents=True)
+            (cli_dir / "antigravity-oauth-token").write_text("dummy", encoding="utf-8")
+
+        WatchmanInstalledAgent.check_model_credentials(
+            connection=None,
+            kwargs={"watchman_accounts_dir": str(acc_root)},
+            env={},
+        )
+        p1 = WatchmanInstalledAgent._pick_watchman_oauth_token(str(acc_root))
+        p2 = WatchmanInstalledAgent._pick_watchman_oauth_token(str(acc_root))
+        assert p1 != p2
+        assert p1.name == "antigravity-oauth-token" and p2.name == "antigravity-oauth-token"
+
+        agent = WatchmanInstalledAgent(
+            logs_dir=Path(td) / "logs",
+            model_name="google/gemini-4-hydrogen",
+            reasoning_effort="high",
+            watchman_accounts_dir=str(acc_root),
+        )
+        env = agent._build_auth_env()
+        assert "GEMINI_API_KEY" not in env
+        assert env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] == "1"
+        assert env["DBUS_SESSION_BUS_ADDRESS"] == ""
+
+
+
 
 
