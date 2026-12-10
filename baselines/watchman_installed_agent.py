@@ -290,6 +290,22 @@ def parse_agy_stream_to_atif_steps(
                     content = str(tr)[:16000]
                 current_obs_results.append(ObservationResult(source_call_id=src_id, content=content))
 
+            # agy >= 1.5.x emits tool invocations and outputs in `tool_info` on `step_type == "tool"`.
+            tinfo = payload.get("tool_info")
+            if isinstance(tinfo, dict) and payload.get("state") == "DONE":
+                s_idx = payload.get("step_index")
+                tc_id = f"{phase_label}-tc-{s_idx if s_idx is not None else step_id}"
+                fn_name = str(tinfo.get("name") or payload.get("tool_name") or "tool")
+                params = tinfo.get("parameters")
+                fn_args = params if isinstance(params, dict) else ({"raw": params} if params is not None else {})
+                current_tool_calls.append(
+                    ToolCall(tool_call_id=tc_id, function_name=fn_name, arguments=fn_args)
+                )
+                if "output" in tinfo and tinfo["output"] is not None:
+                    current_obs_results.append(
+                        ObservationResult(source_call_id=tc_id, content=str(tinfo["output"])[:16000])
+                    )
+
             usage = payload.get("usage")
             if isinstance(usage, dict):
                 t = _totals(usage)
@@ -945,27 +961,58 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                     environment,
                     command=f"printf '%s' {shlex.quote(p2_prompt)} > {shlex.quote(p2_prompt_path)}",
                 )
-                p2_exec = await self.exec_as_agent(
-                    environment,
-                    command=self._build_phase_exec_cmd(
-                        prompt_file=p2_prompt_path,
-                        model_slug=auditor_slug,
-                        effort=effort,
-                        stream_log="/logs/agent/watchman-phase2.stream.jsonl",
-                        stderr_log="/logs/agent/watchman-phase2.stderr.log",
-                        heartbeat_log="/logs/agent/watchman-phase2.heartbeat.json",
-                    ),
-                    env=env,
-                )
+                p2_stdout = ""
+                try:
+                    p2_exec = await self.exec_as_agent(
+                        environment,
+                        command=self._build_phase_exec_cmd(
+                            prompt_file=p2_prompt_path,
+                            model_slug=auditor_slug,
+                            effort=effort,
+                            stream_log="/logs/agent/watchman-phase2.stream.jsonl",
+                            stderr_log="/logs/agent/watchman-phase2.stderr.log",
+                            heartbeat_log="/logs/agent/watchman-phase2.heartbeat.json",
+                        ),
+                        env=env,
+                    )
+                    p2_stdout = p2_exec.stdout or ""
+                except NonZeroAgentExitCodeError as exc:
+                    # Do NOT discard Phase 1's solution or skip Phase 3 remediation if the
+                    # optional auditor exits non-zero (auth/rate-limit errors are distinct subclasses).
+                    if isinstance(exc, AgentAuthenticationError):
+                        raise
+                    self.logger.warning("Watchman Phase 2 auditor exited non-zero; falling back to insi/partial audit: %s", exc)
+                    p2_read = await self.exec_as_agent(
+                        environment,
+                        command="cat /logs/agent/watchman-phase2.stream.jsonl 2>/dev/null || true",
+                    )
+                    p2_stdout = p2_read.stdout or ""
+
                 p2_steps, _ = parse_agy_stream_to_atif_steps(
-                    p2_exec.stdout or "",
+                    p2_stdout,
                     phase_label="phase2_auditor",
                     default_model=auditor_model_full,
                 )
                 p2_text = "\n".join(str(s.message) for s in p2_steps if s.message)
                 verdict = extract_audit_verdict(p2_text)
 
-                # Phase 3: Surgical remediation ONLY when the cold auditor reproduces concrete failures
+                # If deterministic `insi check` reported concrete findings and the auditor did not
+                # explicitly confirm PASS, escalate those deterministic findings to Phase 3.
+                if str(verdict.get("verdict", "")).upper() != "FAIL" and insi_summary:
+                    try:
+                        insi_obj = json.loads(insi_summary)
+                        if isinstance(insi_obj, dict) and insi_obj.get("passed") is False and insi_obj.get("findings"):
+                            if str(verdict.get("verdict", "")).upper() != "PASS":
+                                verdict = {
+                                    "verdict": "FAIL",
+                                    "issues": [str(x) for x in insi_obj["findings"]],
+                                    "source": "insi_deterministic_check",
+                                    "parsed_cleanly": True,
+                                }
+                    except json.JSONDecodeError:
+                        pass
+
+                # Phase 3: Surgical remediation ONLY when the cold auditor or deterministic check reproduces failures
                 if str(verdict.get("verdict", "")).upper() == "FAIL":
                     p3_prompt_path = f"{trial_tmp}/p3.prompt.txt"
                     p3_prompt = build_general_remediation_prompt(instruction, verdict)
@@ -973,19 +1020,24 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                         environment,
                         command=f"printf '%s' {shlex.quote(p3_prompt)} > {shlex.quote(p3_prompt_path)}",
                     )
-                    await self.exec_as_agent(
-                        environment,
-                        command=self._build_phase_exec_cmd(
-                            prompt_file=p3_prompt_path,
-                            model_slug=primary_slug,
-                            effort=effort,
-                            stream_log="/logs/agent/watchman-phase3.stream.jsonl",
-                            stderr_log="/logs/agent/watchman-phase3.stderr.log",
-                            heartbeat_log="/logs/agent/watchman-phase3.heartbeat.json",
-                            fallback_slug=fallback_slug or auditor_slug,
-                        ),
-                        env=env,
-                    )
+                    try:
+                        await self.exec_as_agent(
+                            environment,
+                            command=self._build_phase_exec_cmd(
+                                prompt_file=p3_prompt_path,
+                                model_slug=primary_slug,
+                                effort=effort,
+                                stream_log="/logs/agent/watchman-phase3.stream.jsonl",
+                                stderr_log="/logs/agent/watchman-phase3.stderr.log",
+                                heartbeat_log="/logs/agent/watchman-phase3.heartbeat.json",
+                                fallback_slug=fallback_slug or auditor_slug,
+                            ),
+                            env=env,
+                        )
+                    except NonZeroAgentExitCodeError as exc:
+                        if isinstance(exc, AgentAuthenticationError):
+                            raise
+                        self.logger.warning("Watchman Phase 3 remediation exited non-zero; proceeding to verifier: %s", exc)
         finally:
             # Always stop ephemeral in-container `inmem` and remove temporary trial state.
             await self.exec_as_agent(

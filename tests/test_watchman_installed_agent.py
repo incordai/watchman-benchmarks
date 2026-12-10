@@ -402,6 +402,51 @@ def test_watchman_multi_account_round_robin_and_file_token_env() -> None:
         assert env["DBUS_SESSION_BUS_ADDRESS"] == ""
 
 
+# Topic: tests
+def test_parse_agy_15_tool_info_into_atif_tool_calls_and_observations() -> None:
+    """Verify agy >= 1.5 stream-json `tool_info` events convert into rich ATIF ToolCall + Observation steps."""
+    from baselines.watchman_installed_agent import parse_agy_stream_to_atif_steps
+
+    stream = "\n".join(
+        [
+            json.dumps(
+                {
+                    "event": "step_update",
+                    "step_update": {
+                        "step_index": 2,
+                        "state": "DONE",
+                        "step_type": "tool",
+                        "tool_name": "run_command",
+                        "tool_info": {
+                            "name": "run_command",
+                            "parameters": {"CommandLine": "bun run release"},
+                            "output": "Command exited with code 0.",
+                        },
+                    },
+                }
+            ),
+            json.dumps(
+                {
+                    "event": "result",
+                    "result": {
+                        "response": "Done.",
+                        "usage": {"input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 20},
+                    },
+                }
+            ),
+        ]
+    )
+    steps, usage = parse_agy_stream_to_atif_steps(
+        stream, phase_label="phase1_worker", default_model="google/gemini-4-hydrogen"
+    )
+    assert len(steps) == 2
+    assert steps[0].tool_calls is not None and steps[0].tool_calls[0].function_name == "run_command"
+    assert steps[0].tool_calls[0].arguments == {"CommandLine": "bun run release"}
+    assert steps[0].observation is not None and "exited with code 0" in str(steps[0].observation.results[0].content)
+    assert usage["prompt_tokens"] == 150
+
+
+
 
 
 
