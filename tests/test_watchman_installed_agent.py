@@ -198,3 +198,53 @@ def test_prompts_are_strictly_general_purpose_with_zero_benchmark_hints() -> Non
 
     v = extract_audit_verdict('done\n```json\n{"verdict":"FAIL","issues":["boom"]}\n```')
     assert v["verdict"] == "FAIL" and v["parsed_cleanly"] is True
+
+
+# Topic: tests
+def test_heartbeat_reallocation_updates_atif_model_and_phase_cmd_has_no_fixed_cap() -> None:
+    """Verify WatchmanInstalledAgent uses pure 0s activity heartbeat and attributes fallback-model reallocation."""
+    with tempfile.TemporaryDirectory() as td:
+        logs = Path(td)
+        agent = WatchmanInstalledAgent(
+            logs_dir=logs,
+            model_name="google/gemini-4-hydrogen",
+            reasoning_effort="high",
+            auditor_model="google/gemini-4-carbon",
+            fallback_model="google/gemini-4-carbon",
+            idle_timeout_sec=300,
+        )
+        cmd = agent._build_phase_exec_cmd(
+            prompt_file="/tmp/p1.txt",
+            model_slug="gemini-4-hydrogen",
+            effort="high",
+            stream_log="/logs/agent/watchman-phase1.stream.jsonl",
+            stderr_log="/logs/agent/watchman-phase1.stderr.log",
+            heartbeat_log="/logs/agent/watchman-phase1.heartbeat.json",
+            fallback_slug="gemini-4-carbon",
+        )
+        assert "--idle 300s --retries 1 --fallback-model gemini-4-carbon" in cmd
+        assert " --verbose 0s " in cmd
+        assert "--max " not in cmd
+
+        (logs / "watchman-phase1.stream.jsonl").write_text(
+            json.dumps(
+                {
+                    "event": "result",
+                    "result": {
+                        "response": "Fixed after fallback reallocation.",
+                        "usage": {"input_tokens": 500, "cache_read_tokens": 1000, "output_tokens": 250},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        (logs / "watchman-phase1.heartbeat.json").write_text(
+            json.dumps({"active_model": "gemini-4-carbon", "reallocated": True, "attempt": 2}),
+            encoding="utf-8",
+        )
+        ctx = AgentContext()
+        agent.populate_context_post_run(ctx)
+        parsed = Trajectory.model_validate_json((logs / "trajectory.json").read_text(encoding="utf-8"))
+        assert parsed.steps[0].model_name == "gemini-4-carbon"
+        assert ctx.cost_usd is not None and ctx.cost_usd > 0.003
+
