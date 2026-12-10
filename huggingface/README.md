@@ -39,10 +39,7 @@ Every track enforces a strict 4-tier evidence taxonomy: `measured_component` | `
 - `datasets/orchestration_tasks.json` — 25 multi-tier tasks with mid-run crash recovery checkpoints (1.0x equal input tokens routing simulation; local or cloud Manthan routing + automatic cross-agent/provider fallback so work never stops).
 - `datasets/ecosystem_benchmarks.json` — Full 8-engine Incord benchmark catalog (`Watchman`, `Inmem`, `Inveda`, `Insi`, `Inagent`, `Incode`, `Inbrowse`, `Manthan`) mapped to flagship category baselines.
 - `datasets/coding_task_pairs.json` — 6-configuration Efficiency Leadership Matrix (50 tasks × 6 configs × 3 repeats = 900 isolated git-worktree runs).
-- **Terminal-Bench 4.1 Live Harbor Pilots (`verified_live`, Docker containers, 0 exceptions):**
-  - **Watchman (`gemini-4-hydrogen-high` coder + `gemini-4-carbon-high` auditor, `tb41-5task-watchman-hydrogen-v108`):** **4/5 passed (`80.0%`: `embedding-drift-monitor`, `html-js-filter`, `interleaved-vigenere`, `pretrain-shard-corruption`), 0 exceptions, `$13.06` total (`$2.61/rollout`), +23.6 pts over base Gemini 4 Hydrogen (`56.4%`) and +15.5 pts over base Gemini 4 Carbon (`64.5%`)**. Public Harbor Hub job: https://hub.harborframework.com/jobs/d5fac50a-421f-4b30-a73e-27e66ac4a604 (`results/raw/terminal_bench_4_1_hydrogen_v108.json`).
-  - **Watchman (`gemini-4-neon-high` coder + `claude-opus-5-5-max` auditor):** **4/5 passed (`80.0%`), `$9.90` total (`$1.98/rollout`), +18.8 pts & -65.6% cost vs base Gemini 4 Neon (`61.2% @ $5.76`)**.
-- **Terminal-Bench 4.0 Live Harbor Pilot (`verified_live`, 10 Docker trials):** `WatchmanCodexHarborAgent` (`openai/gpt-6.1-terra`) on 10 CPU-only single-container official `terminal-bench/terminal-bench` 4.0.0 tasks — **10/10 completed, 0 exceptions, 2/10 passed (`20.0%`: `mvcc-lsm-compaction`, `session-window-debug`), `5.17M` input (`96.7%` cached) / `71.6k` output, `$0.7779` total spend (`2.571 tasks/$`)**. Public Harbor Hub job: https://hub.harborframework.com/jobs/f69af243-146e-4c92-8478-7f91e59e361b (Owner: `Incord AI`).
+- **Terminal-Bench 4.1 (`pending`):** Official `SUBMIT.md`-compliant Harbor run (`BaseInstalledAgent` inside container, ATIF `trajectory.json`, unmodified canonical `task.toml` deadlines, zero cross-trial contamination, all tasks × 5 trials) is being prepared before submission.
 - `results/summary.json` — Reproducible `schema v1.1` benchmark results measured with `tiktoken:cl100k_base`.
 
 ## Links
@@ -51,6 +48,4 @@ Every track enforces a strict 4-tier evidence taxonomy: `measured_component` | `
 - **GitHub Repository:** https://github.com/incordai/watchman-benchmarks
 - **Interactive Dashboard:** https://incordai.github.io/watchman-benchmarks/
 - **Hugging Face Org:** https://huggingface.co/incordai
-- **Harbor Hub Verified TB 4.1 5-Task Job (`80.0%` Hydrogen + Carbon):** https://hub.harborframework.com/jobs/d5fac50a-421f-4b30-a73e-27e66ac4a604
-- **Harbor Hub Verified TB 4.0 10-Task Job (`Incord AI`):** https://hub.harborframework.com/jobs/f69af243-146e-4c92-8478-7f91e59e361b
-- **Terminal-Bench Dataset & Guide:** https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench/latest/readme & https://www.tbench.ai/run
+- **Terminal-Bench Dataset & Submission Guide:** https://github.com/harbor-framework/terminal-bench/blob/main/leaderboard/SUBMIT.md & https://www.tbench.ai/run

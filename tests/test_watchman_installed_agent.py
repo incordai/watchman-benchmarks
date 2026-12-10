@@ -1,0 +1,200 @@
+"""Verification suite for SUBMIT.md compliance of WatchmanInstalledAgent.
+
+Topic: tests
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+
+import yaml
+from harbor.agents.factory import AgentFactory
+from harbor.models.agent.context import AgentContext
+from harbor.models.job.config import JobConfig
+from harbor.models.trajectories import Trajectory
+
+from baselines.watchman_installed_agent import (
+    WatchmanInstalledAgent,
+    build_general_auditor_prompt,
+    build_general_remediation_prompt,
+    build_general_worker_prompt,
+    extract_audit_verdict,
+)
+
+# Topic: tests
+ROOT = Path(__file__).resolve().parent.parent
+
+
+# Topic: tests
+def test_official_job_yaml_passes_submit_md_static_analysis_rules() -> None:
+    """Verify configs/tb41_official_watchman.yaml satisfies all Harbor JobConfig + SUBMIT.md CI checks."""
+    raw = yaml.safe_load((ROOT / "configs" / "tb41_official_watchman.yaml").read_text(encoding="utf-8"))
+    cfg = JobConfig.model_validate(raw)
+
+    # 1. Canonical timeout & multiplier constraints from static_analysis.py
+    assert cfg.timeout_multiplier in (None, 1.0)
+    assert cfg.agent_timeout_multiplier is None
+    assert cfg.verifier_timeout_multiplier is None
+    assert cfg.agent_setup_timeout_multiplier is None
+    assert cfg.environment_build_timeout_multiplier is None
+
+    # 2. Required >= 5 trials per task
+    assert cfg.n_samples >= 5
+
+    # 3. Canonical Hub dataset (never a local mutated path)
+    assert len(cfg.datasets) == 1
+    assert cfg.datasets[0].path is None
+    assert cfg.datasets[0].name == "terminal-bench/terminal-bench"
+    assert cfg.datasets[0].version == "4.1.0"
+
+    # 4. Zero agent/verifier/environment overrides
+    assert len(cfg.agents) == 1
+    agent_cfg = cfg.agents[0]
+    assert agent_cfg.override_timeout_sec is None
+    assert agent_cfg.override_setup_timeout_sec is None
+    assert agent_cfg.max_timeout_sec is None
+    assert cfg.verifier.override_timeout_sec is None
+    assert cfg.verifier.max_timeout_sec is None
+    assert cfg.environment.override_cpus is None
+    assert cfg.environment.override_gpus is None
+    assert cfg.environment.override_memory_mb is None
+    assert cfg.environment.override_storage_mb is None
+
+    # 5. Matches static_analysis.py matching_agent(config, source_filter)
+    assert agent_cfg.name == "watchman"
+    assert agent_cfg.model_name == "google/gemini-4-hydrogen"
+    assert agent_cfg.kwargs.get("reasoning_effort") == "high"
+
+    # 6. AgentFactory cleanly instantiates WatchmanInstalledAgent when both name + import_path are set
+    with tempfile.TemporaryDirectory() as td:
+        inst = AgentFactory.create_agent_from_config(agent_cfg, logs_dir=Path(td))
+        assert isinstance(inst, WatchmanInstalledAgent)
+        assert inst.name() == "watchman"
+        assert inst.SUPPORTS_ATIF is True
+        assert inst.capabilities.atif is True
+
+
+# Topic: tests
+def test_atif_v16_trajectory_generation_and_schema_validation() -> None:
+    """Verify populate_context_post_run emits schema-valid ATIF-v1.6 trajectory.json across all phases."""
+    with tempfile.TemporaryDirectory() as td:
+        logs = Path(td)
+        # Phase 1 stream-json log (with tool call + observation + usage)
+        (logs / "watchman-phase1.stream.jsonl").write_text(
+            "\n".join(
+                [
+                    json.dumps(
+                        {
+                            "event": "step_update",
+                            "step_update": {
+                                "step_index": 0,
+                                "model": "google/gemini-4-hydrogen",
+                                "thinking_delta": "Inspecting workspace layout.",
+                                "tool_call": {"id": "tc-1", "name": "shell", "args": {"cmd": "ls -la"}},
+                                "tool_result": {"tool_call_id": "tc-1", "output": "src/\npackage.json\n"},
+                                "usage": {"input_tokens": 1000, "cache_read_tokens": 4000, "output_tokens": 200},
+                            },
+                        }
+                    ),
+                    json.dumps(
+                        {
+                            "event": "result",
+                            "result": {
+                                "response": "Implemented solution and verified tests.",
+                                "num_turns": 1,
+                                "usage": {"input_tokens": 1200, "cache_read_tokens": 5000, "output_tokens": 350},
+                            },
+                        }
+                    ),
+                ]
+            ),
+            encoding="utf-8",
+        )
+        # Phase 1.5 deterministic insi check output
+        (logs / "watchman-insi.json").write_text(
+            json.dumps({"passed": True, "findings": [], "notes": ["syntax: ok"]}),
+            encoding="utf-8",
+        )
+        # Phase 2 auditor stream-json log
+        (logs / "watchman-phase2.stream.jsonl").write_text(
+            json.dumps(
+                {
+                    "event": "result",
+                    "result": {
+                        "response": '```json\n{"verdict":"PASS","issues":[]}\n```',
+                        "usage": {"input_tokens": 800, "cache_read_tokens": 2000, "output_tokens": 150},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        # Heartbeat verifying smart model re-allocation is reflected in cost/model attribution
+        (logs / "watchman-phase1.heartbeat.json").write_text(
+            json.dumps({"active_model": "google/gemini-4-hydrogen", "reallocated": False, "attempt": 1}),
+            encoding="utf-8",
+        )
+
+        agent = WatchmanInstalledAgent(
+            logs_dir=logs,
+            model_name="google/gemini-4-hydrogen",
+            reasoning_effort="high",
+            auditor_model="google/gemini-4-carbon",
+        )
+        agent._instruction_text = "Fix the parser bug and pass tests."
+        agent._phase_models = {
+            "phase1_worker": "google/gemini-4-hydrogen",
+            "phase2_auditor": "google/gemini-4-carbon",
+        }
+
+        ctx = AgentContext()
+        agent.populate_context_post_run(ctx)
+
+        traj_path = logs / "trajectory.json"
+        assert traj_path.is_file(), "trajectory.json must be written for Harbor Hub ATIF validation"
+
+        # Validate strictly with Harbor's official Pydantic ATIF Trajectory model
+        parsed = Trajectory.model_validate_json(traj_path.read_text(encoding="utf-8"))
+        assert parsed.schema_version == "ATIF-v1.6"
+        assert parsed.agent.name == "watchman"
+        assert parsed.final_metrics is not None
+        # ATIF invariant: prompt_tokens includes cached_tokens so cached <= prompt
+        assert (parsed.final_metrics.total_cached_tokens or 0) <= (parsed.final_metrics.total_prompt_tokens or 0)
+        assert ctx.n_input_tokens == (1200 + 5000) + (800 + 2000)
+        assert ctx.n_cache_tokens == 5000 + 2000
+        assert ctx.n_output_tokens == 350 + 150
+        assert ctx.cost_usd is not None and ctx.cost_usd > 0
+        # Verify user step + Phase 1 steps + Phase 1.5 insi step + Phase 2 auditor step are present
+        sources = [s.source for s in parsed.steps]
+        assert "user" in sources
+        assert "agent" in sources
+        assert "system" in sources
+
+
+# Topic: tests
+def test_prompts_are_strictly_general_purpose_with_zero_benchmark_hints() -> None:
+    """Verify prompts contain zero task-tailored or benchmark-specific hints (avoids /judge cheating flags)."""
+    combined = (
+        build_general_worker_prompt("Solve task X")
+        + "\n"
+        + build_general_auditor_prompt("Solve task X", "")
+        + "\n"
+        + build_general_remediation_prompt("Solve task X", {"verdict": "FAIL", "issues": ["test failed"]})
+    ).lower()
+    forbidden_task_hints = (
+        "sourcemap",
+        "sourceMappingURL".lower(),
+        "marked sections",
+        "vigenere",
+        "client-entry",
+        "pretrain-shard",
+        "private generated",
+        "embedding-drift",
+        "html-js-filter",
+    )
+    for hint in forbidden_task_hints:
+        assert hint not in combined, f"Benchmark-specific hint '{hint}' must NOT appear in general prompts"
+
+    v = extract_audit_verdict('done\n```json\n{"verdict":"FAIL","issues":["boom"]}\n```')
+    assert v["verdict"] == "FAIL" and v["parsed_cleanly"] is True

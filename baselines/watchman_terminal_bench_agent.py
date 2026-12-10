@@ -142,13 +142,16 @@ async def _run_agy_phase(
     work_dir: Path,
     phase_tag: str,
     hard_ceiling_sec: int | None = None,
-    idle_timeout_sec: int = 360,
+    idle_timeout_sec: int = 300,
+    retries: int = 1,
+    fallback_model: str | None = None,
 ) -> dict[str, Any]:
-    """Execute one isolated host-side `agy` phase via REAL `inmem timeout` activity heartbeat.
+    """Execute one isolated host-side `agy` phase via REAL `inmem timeout` smart heartbeat.
 
-    Routes directly through Watchman's native Rust `inmem timeout --idle ... --max ... --heartbeat-file ...`:
-    as long as the model is actively streaming `stream-json` events or tool output, Watchman extends
-    the soft budget automatically up to `hard_ceiling_sec` instead of killing mid-work.
+    Routes directly through Watchman's native Rust `inmem timeout --idle ... --retries ... --fallback-model ... 0s`:
+    an actively working model is NEVER killed on an arbitrary fixed phase timer; Watchman watches
+    real output activity, kills only if the worker genuinely stalls (`idle >= idle_timeout_sec`) or
+    fails, and automatically retries / re-allocates to `fallback_model` (up to `1 + retries` attempts).
     Interactive owner accept/reject popups are turned off via `OWNER_APPROVAL_OFF` + `INCORD_OWNER_APPROVAL=off`
     while ALL hard guards (secrets, credentials, destructive commands) remain strictly enforced.
     """
@@ -198,7 +201,6 @@ async def _run_agy_phase(
     if effort and not model_has_effort:
         agy_cmd.extend(["--effort", effort])
     t0 = time.perf_counter()
-    effective_ceiling = max(int(timeout_sec), int(hard_ceiling_sec or timeout_sec))
     effective_idle = max(90, int(idle_timeout_sec))
     hb_path = work_dir / f"{phase_tag}.heartbeat.json"
 
@@ -207,16 +209,18 @@ async def _run_agy_phase(
         "timeout",
         "--idle",
         f"{effective_idle}s",
-        "--max",
-        f"{effective_ceiling}s",
-        "--extend",
-        "300s",
+        "--retries",
+        str(max(0, int(retries))),
         "--heartbeat-file",
         str(hb_path),
         "--verbose",
-        f"{int(timeout_sec)}s",
-        *agy_cmd,
     ]
+    if fallback_model and fallback_model != model:
+        wrapped_cmd.extend(["--fallback-model", fallback_model])
+    if hard_ceiling_sec and int(hard_ceiling_sec) > 0:
+        wrapped_cmd.extend(["--max", f"{int(hard_ceiling_sec)}s"])
+    # Pure activity-driven heartbeat (`0s`): never kill an actively working model on a fixed phase clock.
+    wrapped_cmd.extend(["0s", *agy_cmd])
 
     def _exec_sync() -> tuple[int, str, str]:
         proc = subprocess.run(
@@ -278,15 +282,28 @@ async def _run_agy_phase(
             except Exception:
                 continue
 
+    hb_data: dict[str, Any] = {}
+    if hb_path.is_file():
+        try:
+            hb_data = json.loads(hb_path.read_text(encoding="utf-8"))
+        except Exception:
+            hb_data = {}
+    effective_model = str(hb_data.get("active_model") or model)
+    reallocated = bool(hb_data.get("reallocated", False))
+    attempts = hb_data.get("attempts") if isinstance(hb_data.get("attempts"), list) else []
+
     assistant_text = final_response or "".join(step_texts)
-    cost_usd = _estimate_cost_usd(model, in_tok, cached_tok, out_tok)
+    cost_usd = _estimate_cost_usd(effective_model, in_tok, cached_tok, out_tok)
     try:
         (work_dir / f"{phase_tag}.summary.json").write_text(
             json.dumps(
                 {
                     "phase": phase_tag,
                     "rc": rc,
-                    "model": model,
+                    "model": effective_model,
+                    "initial_model": model,
+                    "reallocated": reallocated,
+                    "attempts": attempts,
                     "effort": effort,
                     "num_turns": num_turns,
                     "latency_ms": elapsed_ms,
@@ -307,7 +324,10 @@ async def _run_agy_phase(
     return {
         "phase": phase_tag,
         "rc": rc,
-        "model": model,
+        "model": effective_model,
+        "initial_model": model,
+        "reallocated": reallocated,
+        "attempts": attempts,
         "effort": effort,
         "num_turns": num_turns,
         "latency_ms": elapsed_ms,
@@ -733,12 +753,14 @@ class NativeTerminalBenchAgent(BaseAgent):
     async def setup(self, environment: BaseEnvironment) -> None:
         return None
 
+    # Topic: Watchman Harbor trial orchestration loop
     async def run(
         self,
         instruction: str,
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
+        """Execute Watchman multi-phase workflow with activity-aware heartbeat failover."""
         t0 = time.perf_counter()
         cid = await _resolve_container_id(environment)
         model = _normalize_agy_model(self.model_name)
@@ -821,12 +843,14 @@ class WatchmanTerminalBenchAgent(BaseAgent):
     async def setup(self, environment: BaseEnvironment) -> None:
         return None
 
+    # Topic: Watchman Harbor trial orchestration loop
     async def run(
         self,
         instruction: str,
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
+        """Execute Watchman multi-phase workflow with activity-aware heartbeat failover."""
         t_trial_start = time.perf_counter()
         cid = await _resolve_container_id(environment)
         base_model = _normalize_agy_model(self.model_name)
@@ -937,9 +961,11 @@ class WatchmanTerminalBenchAgent(BaseAgent):
             prompt=p1_prompt,
             model=base_model,
             effort=self.phase1_effort,
-            timeout_sec=phase1_budget,
-            hard_ceiling_sec=max(phase1_budget, int(usable_budget * 0.78)),
-            idle_timeout_sec=360,
+            timeout_sec=0,
+            hard_ceiling_sec=max(phase1_budget, int(usable_budget * 0.80)),
+            idle_timeout_sec=300,
+            retries=1,
+            fallback_model=self.escalation_model,
             work_dir=self.logs_dir / "agy_p1",
             phase_tag="phase1-worker",
         )
@@ -1077,9 +1103,10 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 prompt=p2_prompt,
                 model=p2_model,
                 effort=self.auditor_effort,
-                timeout_sec=phase2_budget_eff,
-                hard_ceiling_sec=max(phase2_budget_eff, min(1200, max(phase2_budget_eff, remaining_after_p1 - 240))),
-                idle_timeout_sec=360,
+                timeout_sec=0,
+                hard_ceiling_sec=max(240, remaining_after_p1 - 180),
+                idle_timeout_sec=300,
+                retries=1,
                 work_dir=self.logs_dir / "agy_p2",
                 phase_tag="phase2-auditor",
             )
@@ -1243,9 +1270,12 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                             shutil.copy2(item, dst)
                     except OSError:
                         pass
-            # W6: Evidence-gated escalation — only escalate to expensive top-tier model
-            # when Phase 1 actually failed OR auditor supplied a verified reproducer.
-            rem_model = self.escalation_model if (self.escalation_model and (p1_incomplete or has_verified_repro)) else base_model
+            # W6/W18: Tiered cost-aware escalation — run Phase 3 attempt 1 on cheap `base_model`
+            # when Phase 1 completed cleanly and only a surgical auditor/Insi fix is needed,
+            # escalating immediately to `escalation_model` only if Phase 1 stalled/failed (or on
+            # Phase 3b if `base_model` still fails the deterministic post-remediation gate).
+            rem_model = self.escalation_model if (self.escalation_model and p1_incomplete) else base_model
+            p3_escalated = bool(self.escalation_model and rem_model == self.escalation_model and rem_model != base_model)
             rem_prompt = (
                 CONTAINER_BRIDGE_HEADER.format(cid=cid)
                 + f"\n[Watchman Phase 3 Surgical Remediation — Rollback-Protected | Budget={phase3_budget_eff}s]\n"
@@ -1266,12 +1296,16 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 prompt=rem_prompt,
                 model=rem_model,
                 effort=self.remediation_effort,
-                timeout_sec=phase3_budget_eff,
-                hard_ceiling_sec=max(phase3_budget_eff, remaining_after_p2),
-                idle_timeout_sec=360,
+                timeout_sec=0,
+                hard_ceiling_sec=max(120, remaining_after_p2),
+                idle_timeout_sec=300,
+                retries=1,
+                fallback_model=self.escalation_model,
                 work_dir=p3_work_dir,
                 phase_tag="phase3-remediation",
             )
+            if p3.get("reallocated"):
+                p3_escalated = True
             # Phase 3.5: Zero-AI Post-Remediation Insi + Guard + Vault Gate + 1-shot Gate-Fix + Monotonic Rollback Guard
             # Re-run deterministic tests/fuzz/policy/Guard/Vault checks with $0.00 AI; if Phase 3
             # left or introduced deterministic findings and budget remains, allow ONE fast targeted
@@ -1283,11 +1317,14 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 post_insi_gate["passed"] = False
 
             remaining_after_p3 = max(0, int(usable_budget - (time.perf_counter() - t_trial_start)))
-            if not post_insi_gate["passed"] and post_insi_gate["findings"] and remaining_after_p3 >= 180:
-                p3b_budget = min(240, max(120, remaining_after_p3 - 30))
+            if not post_insi_gate["passed"] and post_insi_gate["findings"] and remaining_after_p3 >= 90:
+                p3b_model = self.escalation_model or rem_model
+                if p3b_model != base_model:
+                    p3_escalated = True
+                p3b_outer_ceiling = max(90, remaining_after_p3 - 15)
                 p3b_prompt = (
                     CONTAINER_BRIDGE_HEADER.format(cid=cid)
-                    + f"\n[Watchman Phase 3b — Deterministic Insi/Guard Gate Fix | Budget={p3b_budget}s]\n"
+                    + "\n[Watchman Phase 3b — Deterministic Insi/Guard Gate Fix (Activity-Heartbeat Managed)]\n"
                     "Watchman's zero-AI deterministic `insi check --docker` + `Inmem Guard` gate caught remaining or regressed issues after Phase 3:\n"
                     + "\n".join(f"- {f}" for f in post_insi_gate["findings"][:10])
                     + "\n\nFix EVERY finding above surgically in `/app` (preserving all passing behavior and exit 0 on valid/mutated inputs), regenerate required outputs, verify locally, and delete any temporary `/tmp/watchman*` files.\n"
@@ -1295,9 +1332,13 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 p3b = await _run_agy_phase(
                     container_id=cid,
                     prompt=p3b_prompt,
-                    model=rem_model,
+                    model=p3b_model,
                     effort=self.remediation_effort,
-                    timeout_sec=p3b_budget,
+                    timeout_sec=0,
+                    hard_ceiling_sec=p3b_outer_ceiling,
+                    idle_timeout_sec=300,
+                    retries=1,
+                    fallback_model=self.escalation_model,
                     work_dir=self.logs_dir / "agy_p3b",
                     phase_tag="phase3b-gate-fix",
                 )
@@ -1327,7 +1368,7 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 )
                 rollback_triggered = True
             telemetry["manthan_orch"].delegations += 1
-            if self.escalation_model and self.escalation_model != base_model:
+            if p3_escalated:
                 telemetry["smart_routing"].record(
                     "smart_routing.escalate_model",
                     True,

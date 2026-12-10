@@ -1,0 +1,31 @@
+# Official SUBMIT.md-compliant Harbor job config for Terminal-Bench 4.1 (leaderboard: 4-1-0).
+#
+# Run unmodified with:
+#   harbor run --config configs/tb41_official_watchman.yaml --upload
+#
+# Guarantees required by harbor-framework/terminal-bench/leaderboard/SUBMIT.md:
+# - Canonical dataset version (`terminal-bench/terminal-bench@4.1.0`) — unmodified digests
+# - `n_samples: 5` (required >= 5 trials per task across all tasks)
+# - `timeout_multiplier: 1.0` and ZERO agent/verifier/environment timeout or resource overrides
+# - `BaseInstalledAgent` executing 100% inside the container with ATIF-v1.6 `trajectory.json`
+# - Fresh ephemeral in-container `inmem` per trial (zero cross-trial contamination)
+
+job_name: watchman-tb41-official
+n_samples: 5
+timeout_multiplier: 1.0
+n_concurrent_trials: 4
+
+datasets:
+  - name: terminal-bench/terminal-bench
+    version: "4.1.0"
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
