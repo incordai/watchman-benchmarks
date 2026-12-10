@@ -15,7 +15,7 @@ datasets:
   - name: terminal-bench/terminal-bench
     version: "4.1.0"
     task_names:
-      - interleaved-vigenere
+      - terminal-bench/bun-sourcemap-leak
 
 agents:
   - name: watchman
