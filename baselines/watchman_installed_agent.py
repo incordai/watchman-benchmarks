@@ -78,6 +78,10 @@ _ReasoningEffort = Literal["minimal", "low", "medium", "high", "xhigh", "max"]
 _REASONING_EFFORT_CHOICES = frozenset(("minimal", "low", "medium", "high", "xhigh", "max"))
 
 # Topic: in-container Linux release URLs
+DEFAULT_WATCHMAN_LINUX_X64_URL = "https://incord.ai/dl/watchman-linux-x86_64"
+# Topic: in-container Linux release URLs
+DEFAULT_WATCHMAN_LINUX_ARM64_URL = "https://incord.ai/dl/watchman-linux-aarch64"
+# Topic: in-container Linux release URLs
 DEFAULT_INMEM_LINUX_X64_URL = "https://incord.ai/dl/inmem-linux-x86_64"
 # Topic: in-container Linux release URLs
 DEFAULT_INMEM_LINUX_ARM64_URL = "https://incord.ai/dl/inmem-linux-aarch64"
@@ -152,6 +156,14 @@ class WatchmanInstalledOptions(InstalledAgentOptions):
     watchman_accounts_dir: str | None = Field(
         default=None,
         description="Optional Watchman `provider-accounts/antigravity` dir holding already-logged-in `account-*/.gemini/antigravity-cli/antigravity-oauth-token` profiles (round-robined across trials, zero GEMINI_API_KEY).",
+    )
+    watchman_binary_path: str | None = Field(
+        default=None,
+        description="Optional local Linux `watchman` headless binary to upload into the container during install().",
+    )
+    watchman_release_url: str | None = Field(
+        default=None,
+        description="Override HTTPS URL for fetching Linux `watchman` inside the container.",
     )
     inmem_binary_path: str | None = Field(
         default=None,
@@ -494,6 +506,7 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         ("phase1_worker", "watchman-phase1.stream.jsonl"),
         ("phase2_auditor", "watchman-phase2.stream.jsonl"),
         ("phase3_remediation", "watchman-phase3.stream.jsonl"),
+        ("phase3b_post_insi_fix", "watchman-phase3b.stream.jsonl"),
     )
 
     # Topic: Harbor agent identity
@@ -612,6 +625,29 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                     return str(cand)
             return None
 
+        # 0. Install the unified Linux `watchman` headless binary inside container
+        local_watchman = _resolve_local_bin(self.options.watchman_binary_path, "watchman")
+        if local_watchman:
+            await environment.upload_file(local_watchman, "/tmp/watchman_upload")
+            await self.exec_as_agent(
+                environment,
+                command="install -m 755 /tmp/watchman_upload $HOME/.local/bin/watchman && rm -f /tmp/watchman_upload",
+            )
+        else:
+            wm_url_override = shlex.quote(self.options.watchman_release_url or "")
+            await self.exec_as_agent(
+                environment,
+                command=(
+                    "set -e; "
+                    f"override={wm_url_override}; "
+                    "if [ -n \"$override\" ]; then url=\"$override\"; "
+                    "elif [ \"$(uname -m)\" = \"aarch64\" ] || [ \"$(uname -m)\" = \"arm64\" ]; then "
+                    f"url={shlex.quote(DEFAULT_WATCHMAN_LINUX_ARM64_URL)}; "
+                    f"else url={shlex.quote(DEFAULT_WATCHMAN_LINUX_X64_URL)}; fi; "
+                    "curl -fsSL \"$url\" -o $HOME/.local/bin/watchman && chmod 755 $HOME/.local/bin/watchman"
+                ),
+            )
+
         # 1. Install Antigravity CLI inside container
         local_agy = _resolve_local_bin(self.options.agy_binary_path, "agy")
         if local_agy:
@@ -712,7 +748,18 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                 ),
             )
 
-        await self.exec_as_agent(environment, command="$HOME/.local/bin/agy --version")
+        # 4. Install ALL mandatory Watchman connectors present in binaries_dir (`incode`, `inveda`, `inbrowse`, `inagent`)
+        for extra_tool in ("incode", "inveda", "inbrowse", "inagent"):
+            local_extra = _resolve_local_bin(None, extra_tool)
+            if local_extra:
+                tmp_extra = f"/tmp/{extra_tool}_upload"
+                await environment.upload_file(local_extra, tmp_extra)
+                await self.exec_as_agent(
+                    environment,
+                    command=f"install -m 755 {shlex.quote(tmp_extra)} $HOME/.local/bin/{extra_tool} && rm -f {shlex.quote(tmp_extra)}",
+                )
+
+        await self.exec_as_agent(environment, command="$HOME/.local/bin/watchman status --json")
 
     # Topic: headless auth env resolution for container execution
     def _build_auth_env(self) -> dict[str, str]:
@@ -852,201 +899,69 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
-        """Execute Watchman strictly inside the container under Harbor's canonical task timeout."""
+        """Delegate 100% of task execution inside the container to the single `watchman run` binary."""
         self._instruction_text = instruction
         primary_model_full = self.model_name or "google/gemini-4-hydrogen"
-        primary_slug = _strip_provider_prefix(primary_model_full)
         auditor_model_full = self.options.auditor_model or primary_model_full
-        auditor_slug = _strip_provider_prefix(auditor_model_full)
-        fallback_slug = _strip_provider_prefix(self.options.fallback_model) or None
+        fallback_model_full = self.options.fallback_model or ""
         effort = self.options.reasoning_effort
 
         self._phase_models = {
             "phase1_worker": primary_model_full,
             "phase2_auditor": auditor_model_full,
             "phase3_remediation": primary_model_full,
+            "phase3b_post_insi_fix": primary_model_full,
         }
 
         env = self._build_auth_env()
-        await self.exec_as_agent(environment, command=self._build_agy_settings_cmd())
-
-        # Register any non-built-in model slugs in customModelsConfig while leaving native slugs untouched.
-        candidate_slugs = [
-            slug
-            for slug in dict.fromkeys((primary_slug, auditor_slug, fallback_slug or ""))
-            if slug
-        ]
-        if candidate_slugs:
-            unknown_slugs = list(candidate_slugs)
-            try:
-                listing = await self.exec_as_agent(
-                    environment,
-                    command="$HOME/.local/bin/agy models </dev/null",
-                    env=env,
-                    timeout_sec=15,
-                )
-                known = self._parse_known_models(listing.stdout or "")
-                if known:
-                    unknown_slugs = [s for s in candidate_slugs if not self._model_is_known(s, known)]
-            except Exception:
-                self.logger.debug("agy models listing unavailable; registering candidate models")
-            if unknown_slugs:
-                await self.exec_as_agent(
-                    environment,
-                    command=self._build_agy_settings_cmd(custom_models=unknown_slugs),
-                )
-
-        # Start a fresh ephemeral in-container `inmem` instance isolated to this single trial
-        # (lean MEMORY_EMBED_MODE=none keeps memory footprint <100 MB inside task containers).
-        trial_tmp = f"/tmp/watchman-trial-{uuid.uuid4().hex[:10]}"
-        trial_admin_tok = f"trial-{uuid.uuid4().hex}"
-        start_inmem_cmd = (
-            f"mkdir -p {shlex.quote(trial_tmp)}/data /logs/agent; "
-            f"if [ -x $HOME/.local/bin/inmem ]; then "
-            f"printf 'bind = \"127.0.0.1:19180\"\\ndata_dir = \"%s/data\"\\n' {shlex.quote(trial_tmp)} > {shlex.quote(trial_tmp)}/memory-config.toml; "
-            f"INCORD_HOME={shlex.quote(trial_tmp)} INCORD_DATA_DIR={shlex.quote(trial_tmp)} "
-            f"MEMORY_DATA_DIR={shlex.quote(trial_tmp)}/data MEMORY_SERVICE_BIND=127.0.0.1:19180 "
-            f"MEMORY_BIND=127.0.0.1:19180 MEMORY_ADMIN_TOKEN={shlex.quote(trial_admin_tok)} "
-            f"MEMORY_LOG_PATH={shlex.quote(trial_tmp)}/inmem.log "
-            f"MEMORY_SYNC_AUTO=0 MEMORY_JOBS_INTERVAL_SECS=0 MEMORY_EMBED_MODE=none "
-            f"nohup $HOME/.local/bin/inmem serve > {shlex.quote(trial_tmp)}/inmem.stdout.log 2>&1 & "
-            f"echo $! > {shlex.quote(trial_tmp)}/inmem.pid; "
-            "for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do "
-            "curl -fsS http://127.0.0.1:19180/v1/memory/health >/dev/null 2>&1 && break; sleep 0.3; "
-            "done; "
-            "fi"
+        task_prompt_path = f"/tmp/watchman-task-{uuid.uuid4().hex[:10]}.txt"
+        await self.exec_as_agent(
+            environment,
+            command=f"printf '%s' {shlex.quote(instruction)} > {shlex.quote(task_prompt_path)}",
         )
-        await self.exec_as_agent(environment, command=start_inmem_cmd)
+
+        cmd_parts = [
+            "$HOME/.local/bin/watchman",
+            "run",
+            "--prompt-file",
+            shlex.quote(task_prompt_path),
+            "--workdir",
+            '"$PWD"',
+            "--log-dir",
+            "/logs/agent",
+            "--harness",
+            "agy",
+            "--model",
+            shlex.quote(primary_model_full),
+            "--auditor-model",
+            shlex.quote(auditor_model_full),
+            "--idle-timeout",
+            str(int(self.options.idle_timeout_sec)),
+            "--retries",
+            "1",
+            "--ephemeral-inmem",
+        ]
+        if fallback_model_full:
+            cmd_parts.extend(["--fallback-model", shlex.quote(fallback_model_full)])
+        if effort:
+            cmd_parts.extend(["--effort", shlex.quote(effort)])
+        if not self.options.enable_auditor:
+            cmd_parts.append("--no-auditor")
 
         try:
-            # Phase 1: General-purpose Worker inside the container
-            p1_prompt_path = f"{trial_tmp}/p1.prompt.txt"
-            p1_prompt = build_general_worker_prompt(instruction)
             await self.exec_as_agent(
                 environment,
-                command=f"printf '%s' {shlex.quote(p1_prompt)} > {shlex.quote(p1_prompt_path)}",
-            )
-            await self.exec_as_agent(
-                environment,
-                command=self._build_phase_exec_cmd(
-                    prompt_file=p1_prompt_path,
-                    model_slug=primary_slug,
-                    effort=effort,
-                    stream_log="/logs/agent/watchman-phase1.stream.jsonl",
-                    stderr_log="/logs/agent/watchman-phase1.stderr.log",
-                    heartbeat_log="/logs/agent/watchman-phase1.heartbeat.json",
-                    fallback_slug=fallback_slug,
-                ),
+                command=" ".join(cmd_parts),
                 env=env,
             )
-
-            # Phase 1.5: General-purpose deterministic `insi check` inside the container
-            insi_res = await self.exec_as_agent(
-                environment,
-                command=(
-                    "if [ -x $HOME/.local/bin/insi ]; then "
-                    "$HOME/.local/bin/insi check --workdir \"$PWD\" --json "
-                    "> /logs/agent/watchman-insi.json 2>/logs/agent/watchman-insi.stderr.log || true; "
-                    "cat /logs/agent/watchman-insi.json 2>/dev/null || true; "
-                    "fi"
-                ),
-            )
-            insi_summary = (insi_res.stdout or "").strip()
-
-            if self.options.enable_auditor:
-                # Phase 2: Read-only cold independent general-purpose Auditor inside container
-                p2_prompt_path = f"{trial_tmp}/p2.prompt.txt"
-                p2_prompt = build_general_auditor_prompt(instruction, insi_summary)
-                await self.exec_as_agent(
-                    environment,
-                    command=f"printf '%s' {shlex.quote(p2_prompt)} > {shlex.quote(p2_prompt_path)}",
-                )
-                p2_stdout = ""
-                try:
-                    p2_exec = await self.exec_as_agent(
-                        environment,
-                        command=self._build_phase_exec_cmd(
-                            prompt_file=p2_prompt_path,
-                            model_slug=auditor_slug,
-                            effort=effort,
-                            stream_log="/logs/agent/watchman-phase2.stream.jsonl",
-                            stderr_log="/logs/agent/watchman-phase2.stderr.log",
-                            heartbeat_log="/logs/agent/watchman-phase2.heartbeat.json",
-                        ),
-                        env=env,
-                    )
-                    p2_stdout = p2_exec.stdout or ""
-                except NonZeroAgentExitCodeError as exc:
-                    # Do NOT discard Phase 1's solution or skip Phase 3 remediation if the
-                    # optional auditor exits non-zero (auth/rate-limit errors are distinct subclasses).
-                    if isinstance(exc, AgentAuthenticationError):
-                        raise
-                    self.logger.warning("Watchman Phase 2 auditor exited non-zero; falling back to insi/partial audit: %s", exc)
-                    p2_read = await self.exec_as_agent(
-                        environment,
-                        command="cat /logs/agent/watchman-phase2.stream.jsonl 2>/dev/null || true",
-                    )
-                    p2_stdout = p2_read.stdout or ""
-
-                p2_steps, _ = parse_agy_stream_to_atif_steps(
-                    p2_stdout,
-                    phase_label="phase2_auditor",
-                    default_model=auditor_model_full,
-                )
-                p2_text = "\n".join(str(s.message) for s in p2_steps if s.message)
-                verdict = extract_audit_verdict(p2_text)
-
-                # If deterministic `insi check` reported concrete findings and the auditor did not
-                # explicitly confirm PASS, escalate those deterministic findings to Phase 3.
-                if str(verdict.get("verdict", "")).upper() != "FAIL" and insi_summary:
-                    try:
-                        insi_obj = json.loads(insi_summary)
-                        if isinstance(insi_obj, dict) and insi_obj.get("passed") is False and insi_obj.get("findings"):
-                            if str(verdict.get("verdict", "")).upper() != "PASS":
-                                verdict = {
-                                    "verdict": "FAIL",
-                                    "issues": [str(x) for x in insi_obj["findings"]],
-                                    "source": "insi_deterministic_check",
-                                    "parsed_cleanly": True,
-                                }
-                    except json.JSONDecodeError:
-                        pass
-
-                # Phase 3: Surgical remediation ONLY when the cold auditor or deterministic check reproduces failures
-                if str(verdict.get("verdict", "")).upper() == "FAIL":
-                    p3_prompt_path = f"{trial_tmp}/p3.prompt.txt"
-                    p3_prompt = build_general_remediation_prompt(instruction, verdict)
-                    await self.exec_as_agent(
-                        environment,
-                        command=f"printf '%s' {shlex.quote(p3_prompt)} > {shlex.quote(p3_prompt_path)}",
-                    )
-                    try:
-                        await self.exec_as_agent(
-                            environment,
-                            command=self._build_phase_exec_cmd(
-                                prompt_file=p3_prompt_path,
-                                model_slug=primary_slug,
-                                effort=effort,
-                                stream_log="/logs/agent/watchman-phase3.stream.jsonl",
-                                stderr_log="/logs/agent/watchman-phase3.stderr.log",
-                                heartbeat_log="/logs/agent/watchman-phase3.heartbeat.json",
-                                fallback_slug=fallback_slug or auditor_slug,
-                            ),
-                            env=env,
-                        )
-                    except NonZeroAgentExitCodeError as exc:
-                        if isinstance(exc, AgentAuthenticationError):
-                            raise
-                        self.logger.warning("Watchman Phase 3 remediation exited non-zero; proceeding to verifier: %s", exc)
+        except NonZeroAgentExitCodeError as exc:
+            if isinstance(exc, AgentAuthenticationError):
+                raise
+            self.logger.warning("Watchman headless run exited non-zero (%s); preserving logs for verifier", exc)
         finally:
-            # Always stop ephemeral in-container `inmem` and remove temporary trial state.
             await self.exec_as_agent(
                 environment,
-                command=(
-                    f"if [ -f {shlex.quote(trial_tmp)}/inmem.pid ]; then "
-                    f"kill $(cat {shlex.quote(trial_tmp)}/inmem.pid) 2>/dev/null || true; fi; "
-                    f"rm -rf {shlex.quote(trial_tmp)}"
-                ),
+                command=f"rm -f {shlex.quote(task_prompt_path)}",
             )
 
     # Topic: ATIF-v1.6 trajectory writer and context usage aggregation
@@ -1085,8 +1000,8 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
             if hb_path.is_file():
                 try:
                     hb = json.loads(hb_path.read_text(encoding="utf-8", errors="replace"))
-                    if isinstance(hb, dict) and hb.get("active_model"):
-                        phase_model = str(hb["active_model"])
+                    if isinstance(hb, dict) and (hb.get("model_used") or hb.get("active_model")):
+                        phase_model = str(hb.get("model_used") or hb.get("active_model"))
                 except Exception:
                     pass
 
