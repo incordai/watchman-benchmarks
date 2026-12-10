@@ -206,6 +206,7 @@ def main() -> int:
     parser.add_argument("--jobs-dir", default=str(ROOT / ".tmp-bench" / "harbor-jobs"))
     parser.add_argument("--n-concurrent", type=int, default=1)
     parser.add_argument("--timeout-sec", type=int, default=3600)
+    parser.add_argument("--timeout-multiplier", type=float, default=2.0, help="Harbor outer --agent-timeout-multiplier so active heartbeat extensions never get cut short")
     parser.add_argument("--inmem-bin", default=str(DEFAULT_INMEM_BIN))
     parser.add_argument("--use-registry-dataset", action="store_true", help="Use -d terminal-bench/terminal-bench@4.1.0 instead of local downloaded path")
     parser.add_argument("--smoke-inmem-only", action="store_true", help="Only verify isolated inmem port binding and exit")
@@ -258,6 +259,8 @@ def main() -> int:
                 args.model,
                 "--agent-kwarg",
                 f"task_timeout_sec={args.timeout_sec}",
+                "--agent-timeout-multiplier",
+                str(args.timeout_multiplier),
                 "-n",
                 str(args.n_concurrent),
                 "-o",

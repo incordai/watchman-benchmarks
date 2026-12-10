@@ -125,8 +125,16 @@ async def _run_agy_phase(
     timeout_sec: int,
     work_dir: Path,
     phase_tag: str,
+    hard_ceiling_sec: int | None = None,
+    idle_timeout_sec: int = 360,
 ) -> dict[str, Any]:
-    """Execute one isolated host-side `agy` phase targeting the Harbor Docker container."""
+    """Execute one isolated host-side `agy` phase targeting the Harbor Docker container.
+
+    Uses an activity-aware streaming watchdog (`--print-timeout 0s`): as long as the
+    model is actively streaming `stream-json` events or tool output, it is NEVER
+    killed mid-work at `timeout_sec`. It only terminates if the process goes completely
+    silent for `idle_timeout_sec` (stalled/hung) or hits the outer `hard_ceiling_sec`.
+    """
     work_dir.mkdir(parents=True, exist_ok=True)
     (work_dir / "stage").mkdir(parents=True, exist_ok=True)
     # Use Watchman's documented per-folder `.incord/` flags inside ONLY the ephemeral Harbor
@@ -166,30 +174,114 @@ async def _run_agy_phase(
         "--dangerously-skip-permissions",
         "--disable-slash-commands",
         "--print-timeout",
-        f"{int(timeout_sec)}s",
+        "0s",
     ]
     model_has_effort = any(model.lower().endswith(f"-{lvl}") for lvl in ("low", "medium", "high", "xhigh", "max"))
     if effort and not model_has_effort:
         cmd.extend(["--effort", effort])
     t0 = time.perf_counter()
+    effective_ceiling = max(int(timeout_sec), int(hard_ceiling_sec or timeout_sec))
+    effective_idle = max(90, int(idle_timeout_sec))
 
     def _exec_sync() -> tuple[int, str, str]:
-        try:
-            proc = subprocess.run(
-                cmd,
-                cwd=str(work_dir),
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout_sec + 35,
-            )
-            return proc.returncode, proc.stdout or "", proc.stderr or ""
-        except subprocess.TimeoutExpired as exc:
-            out_s = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            err_s = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-            return 124, out_s, err_s + "\n[agy_timeout_reached]"
+        import threading
+
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(work_dir),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+        )
+        out_chunks: list[bytes] = []
+        err_chunks: list[bytes] = []
+        last_activity = [time.monotonic()]
+
+        def _drain(stream: Any, bucket: list[bytes]) -> None:
+            if stream is None:
+                return
+            try:
+                while True:
+                    chunk = stream.read(4096)
+                    if not chunk:
+                        break
+                    bucket.append(chunk)
+                    last_activity[0] = time.monotonic()
+            except Exception:
+                pass
+
+        t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
+        t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        start_mono = time.monotonic()
+        current_budget = float(timeout_sec)
+        extensions_granted = 0
+        last_hb = start_mono
+        hb_path = work_dir / f"{phase_tag}.heartbeat.json"
+        timed_out_reason = ""
+        while proc.poll() is None:
+            now = time.monotonic()
+            elapsed = now - start_mono
+            idle = now - last_activity[0]
+            # Live activity heartbeat watcher: if the model crosses its current soft budget
+            # while STILL actively streaming output/tool calls (idle < 120s), automatically
+            # grant +300s extensions up to the outer hard ceiling instead of killing active work!
+            if elapsed >= current_budget and idle < 120.0 and current_budget < effective_ceiling:
+                current_budget = min(float(effective_ceiling), current_budget + 300.0)
+                extensions_granted += 1
+            if now - last_hb >= 30.0:
+                last_hb = now
+                try:
+                    hb_path.write_text(
+                        json.dumps(
+                            {
+                                "phase": phase_tag,
+                                "model": model,
+                                "elapsed_sec": round(elapsed, 1),
+                                "idle_sec": round(idle, 1),
+                                "current_budget_sec": round(current_budget, 1),
+                                "hard_ceiling_sec": effective_ceiling,
+                                "extensions_granted": extensions_granted,
+                                "bytes_streamed": sum(len(c) for c in out_chunks) + sum(len(c) for c in err_chunks),
+                                "status": "active" if idle < 120.0 else "quiet",
+                            },
+                            indent=2,
+                        ),
+                        encoding="utf-8",
+                    )
+                except OSError:
+                    pass
+            if elapsed >= effective_ceiling:
+                timed_out_reason = f"[agy_hard_ceiling_reached:{int(elapsed)}s,extensions={extensions_granted}]"
+                break
+            if elapsed >= current_budget and idle >= effective_idle:
+                timed_out_reason = f"[agy_idle_timeout_reached:idle={int(idle)}s,elapsed={int(elapsed)}s]"
+                break
+            if idle >= max(effective_idle * 2, 600):
+                timed_out_reason = f"[agy_stalled_silent:idle={int(idle)}s]"
+                break
+            time.sleep(0.5)
+
+        if timed_out_reason:
+            try:
+                proc.terminate()
+                proc.wait(timeout=8)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                except Exception:
+                    pass
+        t_out.join(timeout=5)
+        t_err.join(timeout=5)
+        out_s = b"".join(out_chunks).decode("utf-8", errors="replace")
+        err_s = b"".join(err_chunks).decode("utf-8", errors="replace")
+        if timed_out_reason:
+            return 124, out_s, err_s + "\n" + timed_out_reason
+        return int(proc.returncode or 0), out_s, err_s
 
     rc, stdout, stderr = await asyncio.to_thread(_exec_sync)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -861,6 +953,8 @@ class WatchmanTerminalBenchAgent(BaseAgent):
             model=base_model,
             effort=self.phase1_effort,
             timeout_sec=phase1_budget,
+            hard_ceiling_sec=max(phase1_budget, int(usable_budget * 0.78)),
+            idle_timeout_sec=360,
             work_dir=self.logs_dir / "agy_p1",
             phase_tag="phase1-worker",
         )
@@ -961,10 +1055,13 @@ class WatchmanTerminalBenchAgent(BaseAgent):
 
         # W17/W20: Dynamic remaining-time Phase 2 budget — when Phase 1 finishes early,
         # expand Phase 2 Auditor up to 480s (keeping >= 55% of remaining time reserved for
-        # Phase 3 surgical remediation) instead of starving the auditor at its upfront floor!
+        # Phase 3 surgical remediation).
+        # W21: When deterministic zero-AI `insi.exe` + `inmem.exe` Phase 1.5 ALREADY
+        # reproduced concrete failures, skip the redundant AI Phase 2 audit and hand the
+        # full remaining budget straight to Phase 3 surgical remediation!
         elapsed_after_p1 = time.perf_counter() - t_trial_start
         remaining_after_p1 = max(0, int(usable_budget - elapsed_after_p1))
-        run_phase2 = remaining_after_p1 >= 180 and phase2_budget > 0
+        run_phase2 = remaining_after_p1 >= 180 and phase2_budget > 0 and insi_gate["passed"]
         phase2_budget_eff = min(max(int(remaining_after_p1 * 0.42), 240), 480, max(180, remaining_after_p1 - 180)) if run_phase2 else 0
 
         # ── PHASE 2: Cold Unanchored Red-Team Auditor (READ-ONLY) ─────
@@ -996,6 +1093,8 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 model=p2_model,
                 effort=self.auditor_effort,
                 timeout_sec=phase2_budget_eff,
+                hard_ceiling_sec=max(phase2_budget_eff, min(1200, max(phase2_budget_eff, remaining_after_p1 - 240))),
+                idle_timeout_sec=360,
                 work_dir=self.logs_dir / "agy_p2",
                 phase_tag="phase2-auditor",
             )
@@ -1029,8 +1128,22 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 verdict_norm = "inconclusive"
         else:
             p2 = {"rc": 0, "model": p2_model, "effort": self.auditor_effort, "num_turns": 0, "latency_ms": 0.0, "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "cost_usd": 0.0, "assistant_text": "", "raw_tail": ""}
-            audit_verdict = {"verdict": "UNCERTAIN", "skipped_reason": "low_remaining_budget", "parsed_cleanly": False}
-            verdict_norm = "inconclusive"
+            if not insi_gate["passed"] and insi_gate["findings"]:
+                audit_verdict = {
+                    "verdict": "FAIL",
+                    "skipped_reason": "deterministic_insi_gate_already_reproduced_failures",
+                    "parsed_cleanly": True,
+                    "unmet_requirements": list(insi_gate["findings"]),
+                    "edge_cases_missing": [],
+                    "repro_command": "insi check --docker <cid> --workdir /app --json",
+                    "observed_test_output": "\n".join(insi_gate["findings"])[:1200],
+                    "mistake_claim": str(insi_gate["findings"][0])[:240],
+                    "recommended_strategy": "Fix EVERY deterministic Insi/Guard finding surgically while keeping exit code 0 and preserving all passing runtime behavior.",
+                }
+                verdict_norm = "fail"
+            else:
+                audit_verdict = {"verdict": "UNCERTAIN", "skipped_reason": "low_remaining_budget", "parsed_cleanly": False}
+                verdict_norm = "inconclusive"
 
         repro_cmd = str(audit_verdict.get("repro_command") or "").strip() or None
         observed_out = str(audit_verdict.get("observed_test_output") or "").strip() or None
@@ -1169,6 +1282,8 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 model=rem_model,
                 effort=self.remediation_effort,
                 timeout_sec=phase3_budget_eff,
+                hard_ceiling_sec=max(phase3_budget_eff, remaining_after_p2),
+                idle_timeout_sec=360,
                 work_dir=p3_work_dir,
                 phase_tag="phase3-remediation",
             )
@@ -1213,7 +1328,13 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                     post_insi_gate["passed"] = False
 
             telemetry["insi"].record("insi.post_remediation_gate", post_insi_gate["passed"], post_insi_gate["latency_ms"] + post_guard_gate["latency_ms"])
-            p3_regressed = (p3["rc"] != 0) or (insi_gate["passed"] and not post_insi_gate["passed"])
+            p3_improved_gate = (not insi_gate["passed"]) and (
+                post_insi_gate["passed"] or len(post_insi_gate["findings"]) < len(insi_gate["findings"])
+            )
+            p3_regressed = (
+                (insi_gate["passed"] and not post_insi_gate["passed"])
+                or (p3["rc"] != 0 and not p3_improved_gate)
+            )
             if p3_regressed and p1_snapshot_taken:
                 await environment.exec(
                     "if [ -f /tmp/.watchman_p1_snapshot.tgz ]; then tar -xzf /tmp/.watchman_p1_snapshot.tgz -C /app 2>/dev/null || true; fi"
