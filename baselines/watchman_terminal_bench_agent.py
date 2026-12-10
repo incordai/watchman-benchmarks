@@ -117,6 +117,22 @@ async def _resolve_container_id(environment: BaseEnvironment) -> str:
     return cid
 
 
+def _resolve_inmem_bin() -> str:
+    """Locate the real production `inmem` binary for Watchman's built-in activity-aware timeout."""
+    candidates = [
+        os.environ.get("WATCHMAN_INMEM_BIN", "").strip(),
+        r"D:\Projects\Inmem\target\release\inmem.exe",
+        shutil.which("inmem") or "",
+    ]
+    for cand in candidates:
+        if cand and Path(cand).is_file():
+            return str(Path(cand).resolve())
+    raise RuntimeError(
+        "Real `inmem` binary not found (`WATCHMAN_INMEM_BIN` / `inmem` on PATH). "
+        "Watchman benchmarks require real `inmem timeout` — refusing Python timeout fallback."
+    )
+
+
 async def _run_agy_phase(
     container_id: str,
     prompt: str,
@@ -128,22 +144,23 @@ async def _run_agy_phase(
     hard_ceiling_sec: int | None = None,
     idle_timeout_sec: int = 360,
 ) -> dict[str, Any]:
-    """Execute one isolated host-side `agy` phase targeting the Harbor Docker container.
+    """Execute one isolated host-side `agy` phase via REAL `inmem timeout` activity heartbeat.
 
-    Uses an activity-aware streaming watchdog (`--print-timeout 0s`): as long as the
-    model is actively streaming `stream-json` events or tool output, it is NEVER
-    killed mid-work at `timeout_sec`. It only terminates if the process goes completely
-    silent for `idle_timeout_sec` (stalled/hung) or hits the outer `hard_ceiling_sec`.
+    Routes directly through Watchman's native Rust `inmem timeout --idle ... --max ... --heartbeat-file ...`:
+    as long as the model is actively streaming `stream-json` events or tool output, Watchman extends
+    the soft budget automatically up to `hard_ceiling_sec` instead of killing mid-work.
+    Interactive owner accept/reject popups are turned off via `OWNER_APPROVAL_OFF` + `INCORD_OWNER_APPROVAL=off`
+    while ALL hard guards (secrets, credentials, destructive commands) remain strictly enforced.
     """
     work_dir.mkdir(parents=True, exist_ok=True)
     (work_dir / "stage").mkdir(parents=True, exist_ok=True)
     # Use Watchman's documented per-folder `.incord/` flags inside ONLY the ephemeral Harbor
-    # bridge cwd so host-level interactive Owner Console gates do not stall isolated Docker
-    # benchmark commands; Ravi's host projects remain fully guarded, and all Watchman/Inmem
-    # telemetry & memory calls execute cleanly against the isolated benchmark Inmem on INMEM_URL.
+    # bridge cwd: keep hard guards strictly active while disabling interactive Owner Console
+    # accept/reject popups (`OWNER_APPROVAL_OFF`) so unattended trials never hang waiting for a click.
     incord_dir = work_dir / ".incord"
     incord_dir.mkdir(parents=True, exist_ok=True)
     for flag_name in (
+        "OWNER_APPROVAL_OFF",
         "SESSION_OPENING_OFF",
         "MEMORY_FIRST_OFF",
         "RULE_GATE_OFF",
@@ -158,12 +175,13 @@ async def _run_agy_phase(
         (incord_dir / flag_name).write_text("harbor-isolated-trial\n", encoding="utf-8")
     env = os.environ.copy()
     env["INCORD_SUBAGENTS"] = "off"
-    env["INCORD_HOOKS"] = "off"
+    env["INCORD_OWNER_APPROVAL"] = "off"
     env["INCORD_HEADLESS_WORKER"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
 
     agy_bin = shutil.which("agy") or "agy"
-    cmd = [
+    inmem_bin = _resolve_inmem_bin()
+    agy_cmd = [
         agy_bin,
         "-p",
         prompt,
@@ -178,110 +196,39 @@ async def _run_agy_phase(
     ]
     model_has_effort = any(model.lower().endswith(f"-{lvl}") for lvl in ("low", "medium", "high", "xhigh", "max"))
     if effort and not model_has_effort:
-        cmd.extend(["--effort", effort])
+        agy_cmd.extend(["--effort", effort])
     t0 = time.perf_counter()
     effective_ceiling = max(int(timeout_sec), int(hard_ceiling_sec or timeout_sec))
     effective_idle = max(90, int(idle_timeout_sec))
+    hb_path = work_dir / f"{phase_tag}.heartbeat.json"
+
+    wrapped_cmd = [
+        inmem_bin,
+        "timeout",
+        "--idle",
+        f"{effective_idle}s",
+        "--max",
+        f"{effective_ceiling}s",
+        "--extend",
+        "300s",
+        "--heartbeat-file",
+        str(hb_path),
+        "--verbose",
+        f"{int(timeout_sec)}s",
+        *agy_cmd,
+    ]
 
     def _exec_sync() -> tuple[int, str, str]:
-        import threading
-
-        proc = subprocess.Popen(
-            cmd,
+        proc = subprocess.run(
+            wrapped_cmd,
             cwd=str(work_dir),
             env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            bufsize=0,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
-        out_chunks: list[bytes] = []
-        err_chunks: list[bytes] = []
-        last_activity = [time.monotonic()]
-
-        def _drain(stream: Any, bucket: list[bytes]) -> None:
-            if stream is None:
-                return
-            try:
-                while True:
-                    chunk = stream.read(4096)
-                    if not chunk:
-                        break
-                    bucket.append(chunk)
-                    last_activity[0] = time.monotonic()
-            except Exception:
-                pass
-
-        t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
-        t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
-        t_out.start()
-        t_err.start()
-
-        start_mono = time.monotonic()
-        current_budget = float(timeout_sec)
-        extensions_granted = 0
-        last_hb = start_mono
-        hb_path = work_dir / f"{phase_tag}.heartbeat.json"
-        timed_out_reason = ""
-        while proc.poll() is None:
-            now = time.monotonic()
-            elapsed = now - start_mono
-            idle = now - last_activity[0]
-            # Live activity heartbeat watcher: if the model crosses its current soft budget
-            # while STILL actively streaming output/tool calls (idle < 120s), automatically
-            # grant +300s extensions up to the outer hard ceiling instead of killing active work!
-            if elapsed >= current_budget and idle < 120.0 and current_budget < effective_ceiling:
-                current_budget = min(float(effective_ceiling), current_budget + 300.0)
-                extensions_granted += 1
-            if now - last_hb >= 30.0:
-                last_hb = now
-                try:
-                    hb_path.write_text(
-                        json.dumps(
-                            {
-                                "phase": phase_tag,
-                                "model": model,
-                                "elapsed_sec": round(elapsed, 1),
-                                "idle_sec": round(idle, 1),
-                                "current_budget_sec": round(current_budget, 1),
-                                "hard_ceiling_sec": effective_ceiling,
-                                "extensions_granted": extensions_granted,
-                                "bytes_streamed": sum(len(c) for c in out_chunks) + sum(len(c) for c in err_chunks),
-                                "status": "active" if idle < 120.0 else "quiet",
-                            },
-                            indent=2,
-                        ),
-                        encoding="utf-8",
-                    )
-                except OSError:
-                    pass
-            if elapsed >= effective_ceiling:
-                timed_out_reason = f"[agy_hard_ceiling_reached:{int(elapsed)}s,extensions={extensions_granted}]"
-                break
-            if elapsed >= current_budget and idle >= effective_idle:
-                timed_out_reason = f"[agy_idle_timeout_reached:idle={int(idle)}s,elapsed={int(elapsed)}s]"
-                break
-            if idle >= max(effective_idle * 2, 600):
-                timed_out_reason = f"[agy_stalled_silent:idle={int(idle)}s]"
-                break
-            time.sleep(0.5)
-
-        if timed_out_reason:
-            try:
-                proc.terminate()
-                proc.wait(timeout=8)
-            except Exception:
-                try:
-                    proc.kill()
-                    proc.wait(timeout=5)
-                except Exception:
-                    pass
-        t_out.join(timeout=5)
-        t_err.join(timeout=5)
-        out_s = b"".join(out_chunks).decode("utf-8", errors="replace")
-        err_s = b"".join(err_chunks).decode("utf-8", errors="replace")
-        if timed_out_reason:
-            return 124, out_s, err_s + "\n" + timed_out_reason
-        return int(proc.returncode or 0), out_s, err_s
+        return int(proc.returncode), proc.stdout or "", proc.stderr or ""
 
     rc, stdout, stderr = await asyncio.to_thread(_exec_sync)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -450,6 +397,9 @@ async def _run_deterministic_insi_gate(
     t0 = time.perf_counter()
     findings: list[str] = []
     notes: list[str] = []
+    visual_artifacts: list[str] = []
+    live_services: list[str] = []
+    staged_visuals: list[str] = []
     insi_detect_summary = ""
 
     insi_candidates = [
@@ -478,6 +428,8 @@ async def _run_deterministic_insi_gate(
                 if isinstance(parsed, dict):
                     findings.extend(str(x) for x in (parsed.get("findings") or []))
                     notes.extend(str(x) for x in (parsed.get("notes") or []))
+                    visual_artifacts.extend(str(x) for x in (parsed.get("visual_artifacts") or []))
+                    live_services.extend(str(x) for x in (parsed.get("live_services") or []))
             elif chk.returncode != 0:
                 findings.append(f"INSI_CHECK_FAIL exit={chk.returncode}: {(chk.stderr or '').strip()[:240]}")
         except Exception as exc:
@@ -516,6 +468,8 @@ async def _run_deterministic_insi_gate(
                 if isinstance(parsed, dict):
                     findings.extend(str(x) for x in (parsed.get("findings") or []))
                     notes.extend(str(x) for x in (parsed.get("notes") or []))
+                    visual_artifacts.extend(str(x) for x in (parsed.get("visual_artifacts") or []))
+                    live_services.extend(str(x) for x in (parsed.get("live_services") or []))
             elif chk.returncode != 0:
                 findings.append(f"INSI_CHECK_FAIL exit={chk.returncode}: {(chk.stderr or '').strip()[:240]}")
         except Exception as exc:
@@ -546,11 +500,39 @@ async def _run_deterministic_insi_gate(
             elif ln.startswith("NOTES: "):
                 notes.append(ln[len("NOTES: "):].strip())
 
+    # Visual Artifact Bridging: copy up to 4 rendered image files from the container to host
+    # stage_root/visual_artifacts so multimodal Auditor/Remediation can visually inspect real renders!
+    if stage_root is not None and cid and cid != "unknown-container" and visual_artifacts:
+        vis_dir = stage_root / "visual_artifacts"
+        vis_dir.mkdir(parents=True, exist_ok=True)
+        for rel in visual_artifacts:
+            if len(staged_visuals) >= 4:
+                break
+            if not rel.lower().endswith((".png", ".jpg", ".jpeg", ".svg")):
+                continue
+            dst = vis_dir / Path(rel).name
+            try:
+                cp = subprocess.run(
+                    ["docker", "cp", f"{cid}:/app/{rel.lstrip('/')}", str(dst)],
+                    capture_output=True,
+                    timeout=15,
+                )
+                if cp.returncode == 0 and dst.is_file() and dst.stat().st_size > 0:
+                    staged_visuals.append(str(dst))
+            except Exception:
+                pass
+        if staged_visuals:
+            notes.append(f"staged_visuals: {len(staged_visuals)} image(s) copied for visual audit")
+
     raw_lines = []
     if insi_detect_summary:
         raw_lines.append(insi_detect_summary)
     if notes:
         raw_lines.append("NOTES: " + "; ".join(notes))
+    if staged_visuals:
+        raw_lines.append("VISUAL_ARTIFACTS_FOR_INSPECTION: " + ", ".join(staged_visuals))
+    if live_services:
+        raw_lines.append("LIVE_SERVICES_ACTIVE: " + ", ".join(live_services) + " (rollback overwrite disabled for safety)")
     if findings:
         raw_lines.extend(f"FINDING: {f}" for f in findings[:12])
     else:
@@ -559,6 +541,9 @@ async def _run_deterministic_insi_gate(
     return {
         "passed": len(findings) == 0,
         "findings": findings,
+        "visual_artifacts": visual_artifacts,
+        "staged_visuals": staged_visuals,
+        "live_services": live_services,
         "insi_bin_used": bool(insi_bin),
         "raw_output": "\n".join(raw_lines)[:2200],
         "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
@@ -1335,7 +1320,8 @@ class WatchmanTerminalBenchAgent(BaseAgent):
                 (insi_gate["passed"] and not post_insi_gate["passed"])
                 or (p3["rc"] != 0 and not p3_improved_gate)
             )
-            if p3_regressed and p1_snapshot_taken:
+            live_services_active = bool(insi_gate.get("live_services") or post_insi_gate.get("live_services"))
+            if p3_regressed and p1_snapshot_taken and not live_services_active:
                 await environment.exec(
                     "if [ -f /tmp/.watchman_p1_snapshot.tgz ]; then tar -xzf /tmp/.watchman_p1_snapshot.tgz -C /app 2>/dev/null || true; fi"
                 )

@@ -56,22 +56,66 @@ def _wait_for_health(url: str, timeout_sec: float = 30.0) -> dict[str, Any]:
     raise RuntimeError(f"Isolated inmem failed health check at {url}: {last_err}")
 
 
-# W17: Tasks requiring CUDA/H100 GPUs are partitioned cleanly so local CPU runs
-# never stall on GPU-bound training benchmarks and cloud GPU suites target them directly.
+# W17: Verified GPU-required tasks from Terminal-Bench 4.1 `task.toml` (`environment.gpus > 0`).
+# Only 3 of the 66 TB 4.1 tasks require an H100 GPU; the remaining 63 tasks are CPU-only.
 GPU_REQUIRED_TASKS: frozenset[str] = frozenset(
     {
-        "cuda-kernel-optimization",
-        "finetune-lora-llm",
-        "vllm-serving-benchmark",
-        "triton-fused-attention",
-        "pytorch-ddp-debug",
-        "tensorrt-quantize",
-        "diffusion-inference-opt",
-        "megatron-checkpoint-convert",
-        "flash-attn-build",
-        "whisper-gpu-batch",
+        "fp8-rmsnorm-gemm",
+        "jax-speedrun-gpu",
+        "math-eval-grader",
     }
 )
+
+
+def _task_requires_gpu(dataset_dir: Path, task_name: str) -> bool:
+    """Read `environment.gpus` from `<dataset_dir>/<task_name>/task.toml` with fallback to `GPU_REQUIRED_TASKS`."""
+    toml_path = dataset_dir / task_name / "task.toml"
+    if toml_path.is_file():
+        try:
+            import tomllib
+
+            meta = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+            gpus = int(((meta.get("environment") or {}).get("gpus") or 0))
+            return gpus > 0
+        except Exception:
+            pass
+    return task_name in GPU_REQUIRED_TASKS
+
+
+def _discover_tasks(dataset_dir: Path, requested: list[str] | None, suite: str) -> list[str]:
+    """Discover tasks (either explicit list or all 66 from dataset_dir) filtered by compute tier."""
+    if requested:
+        candidates = list(requested)
+    elif dataset_dir.is_dir():
+        candidates = sorted(p.name for p in dataset_dir.iterdir() if p.is_dir() and (p / "task.toml").is_file())
+    else:
+        candidates = []
+    selected: list[str] = []
+    for t in candidates:
+        is_gpu = _task_requires_gpu(dataset_dir, t)
+        if suite == "all" or (suite == "cpu-only" and not is_gpu) or (suite == "gpu-required" and is_gpu):
+            selected.append(t)
+    return selected
+
+
+def _completed_tasks_in_job(job_dir: Path) -> set[str]:
+    """Return task names that already finished cleanly (without Harbor exception) in `job_dir`."""
+    done: set[str] = set()
+    if not job_dir.is_dir():
+        return done
+    for res_path in job_dir.rglob("result.json"):
+        if res_path.parent == job_dir:
+            continue
+        try:
+            r = json.loads(res_path.read_text(encoding="utf-8"))
+            if r.get("exception_info"):
+                continue
+            name = str(r.get("task_name") or "").strip()
+            if name:
+                done.add(name)
+        except Exception:
+            continue
+    return done
 
 
 def _start_isolated_inmem(
@@ -196,7 +240,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run Harbor Terminal-Bench 4.1 with Watchman + isolated inmem")
     parser.add_argument("--arm", choices=list(ARM_IMPORT_PATHS.keys()), default="E")
     parser.add_argument("--model", default="gemini-4-neon-xhigh")
-    parser.add_argument("--tasks", nargs="+", required=True, help="Task names to run")
+    parser.add_argument("--tasks", nargs="+", default=None, help="Task names to run (omit when using --all-tasks)")
+    parser.add_argument("--all-tasks", action="store_true", help="Discover and run all 66 tasks in the local TB 4.1 dataset (filtered by --suite)")
+    parser.add_argument("--resume", action="store_true", help="Skip tasks that already have a completed exception-free result.json in --job-name")
     parser.add_argument("--suite", choices=["all", "cpu-only", "gpu-required"], default="all", help="Filter tasks by compute tier (W17)")
     parser.add_argument("--embed-mode", choices=["none", "local"], default="none", help="Inmem embedder mode: none (<100MB lean) or local (W8)")
     parser.add_argument("--auditor-model", default="", help="Optional explicit auditor model (supports same-vendor tiered or cross-family, W2)")
@@ -238,15 +284,18 @@ def main() -> int:
         else:
             cmd.extend(["-p", str(DEFAULT_DATASET_PATH)])
 
-        selected_tasks = [
-            t
-            for t in args.tasks
-            if args.suite == "all"
-            or (args.suite == "cpu-only" and t not in GPU_REQUIRED_TASKS)
-            or (args.suite == "gpu-required" and t in GPU_REQUIRED_TASKS)
-        ]
+        if not args.tasks and not args.all_tasks:
+            parser.error("provide either --tasks <name...> or --all-tasks")
+
+        selected_tasks = _discover_tasks(DEFAULT_DATASET_PATH, args.tasks if not args.all_tasks else None, args.suite)
+        if args.resume:
+            already_done = _completed_tasks_in_job(jobs_dir / args.job_name)
+            if already_done:
+                before = len(selected_tasks)
+                selected_tasks = [t for t in selected_tasks if t not in already_done]
+                print(f"[harbor] --resume skipped {before - len(selected_tasks)} completed task(s); {len(selected_tasks)} remaining")
         if not selected_tasks:
-            print(f"[harbor] No tasks matched suite={args.suite!r} from {args.tasks}")
+            print(f"[harbor] No tasks remaining for suite={args.suite!r}")
             return 0
         for task in selected_tasks:
             cmd.extend(["-i", task])
@@ -280,6 +329,8 @@ def main() -> int:
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         if inmem_url:
             env["INMEM_URL"] = inmem_url
+        env["WATCHMAN_INMEM_BIN"] = str(Path(args.inmem_bin).resolve())
+        env["INCORD_OWNER_APPROVAL"] = "off"
         env["WATCHMAN_HARBOR_TRIAL_ROOT"] = str(Path.home() / "watchman-harbor-trials")
 
         print(f"[harbor] Running: {' '.join(cmd)}")
