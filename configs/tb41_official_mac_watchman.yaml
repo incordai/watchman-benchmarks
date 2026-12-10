@@ -30,3 +30,4 @@ agents:
       idle_timeout_sec: 300
       enable_auditor: true
       binaries_dir: /Users/ravikash/Desktop/Projects/linux-builds/out
+      agy_auth_dir: /Users/ravikash/Desktop/Projects/linux-builds/agy-oauth

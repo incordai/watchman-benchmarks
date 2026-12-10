@@ -343,4 +343,32 @@ def test_agy_settings_and_error_replay_match_harbor_contract() -> None:
         assert "exit $rc" in phase_cmd
 
 
+# Topic: tests
+def test_oauth_agy_print_mode_needs_zero_gemini_api_key() -> None:
+    """Verify WatchmanInstalledAgent runs `agy -p` OAuth mode cleanly without GEMINI_API_KEY."""
+    with tempfile.TemporaryDirectory() as td:
+        auth_dir = Path(td) / "agy-oauth"
+        auth_dir.mkdir()
+        # check_model_credentials must NOT demand GEMINI_API_KEY when agy_auth_dir is set
+        WatchmanInstalledAgent.check_model_credentials(
+            connection=None,
+            kwargs={"agy_auth_dir": str(auth_dir)},
+            env={},
+        )
+        agent = WatchmanInstalledAgent(
+            logs_dir=Path(td) / "logs",
+            model_name="google/gemini-4-hydrogen",
+            reasoning_effort="high",
+            agy_auth_dir=str(auth_dir),
+        )
+        auth_env = agent._build_auth_env()
+        assert "GEMINI_API_KEY" not in auth_env
+        assert auth_env["GEMINI_CLI_TRUST_WORKSPACE"] == "true"
+        assert auth_env["INCORD_OWNER_APPROVAL"] == "off"
+        settings_cmd = agent._build_agy_settings_cmd()
+        assert "modelProvider" not in settings_cmd
+        assert '"allowNonWorkspaceAccess": true' in settings_cmd
+
+
+
 

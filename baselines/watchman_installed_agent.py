@@ -145,6 +145,10 @@ class WatchmanInstalledOptions(InstalledAgentOptions):
         default=None,
         description="Optional local Linux `agy` binary to upload into the container during install().",
     )
+    agy_auth_dir: str | None = Field(
+        default=None,
+        description="Optional clean directory holding Linux `agy login --no-browser` OAuth files (no GEMINI_API_KEY required).",
+    )
     inmem_binary_path: str | None = Field(
         default=None,
         description="Optional local Linux `inmem` binary to upload into the container during install().",
@@ -495,7 +499,9 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     @classmethod
     @override
     def check_model_credentials(cls, connection, *, kwargs, env, explicit_env=None):
-        """Require headless model API credentials unless enterprise ADC mode is explicitly enabled."""
+        """Allow OAuth `agy -p` (`agy_auth_dir`) or ADC mode without requiring GEMINI_API_KEY."""
+        if (kwargs or {}).get("agy_auth_dir"):
+            return
         if not parse_bool_env_value((env.get("AGY_ADC_AUTH") or "").strip() or "false", name="AGY_ADC_AUTH"):
             require_model_api_key(connection, cls.name())
 
@@ -503,7 +509,7 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     @classmethod
     @override
     def resolve_model_connection_config(cls, model_name, resolve_env, **connection_kwargs):
-        """Resolve Gemini API key, custom LLM gateway, or ADC connection settings for container execution."""
+        """Resolve OAuth `agy -p`, Gemini API key, custom LLM gateway, or ADC connection settings."""
         resolved = resolve_env("AGY_ADC_AUTH")
         raw_adc = resolved[1] if resolved else None
         adc = bool(raw_adc and raw_adc.strip()) and parse_bool_env_value(raw_adc, name="AGY_ADC_AUTH")
@@ -544,21 +550,8 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     @override
     async def install(self, environment: BaseEnvironment) -> None:
         """Install `agy`, Linux `inmem`, and Linux `insi` strictly inside the container."""
-        await self.ensure_system_dependencies(environment, ("curl", "ca-certificates"))
+        await self.ensure_system_dependencies(environment, ("curl", "ca_certificates"))
         await self.exec_as_agent(environment, command="mkdir -p $HOME/.local/bin")
-
-        # 1. Install Antigravity CLI inside container
-        if self.options.agy_binary_path:
-            await environment.upload_file(self.options.agy_binary_path, "/tmp/agy_upload")
-            await self.exec_as_agent(
-                environment,
-                command="install -m 755 /tmp/agy_upload $HOME/.local/bin/agy && rm -f /tmp/agy_upload",
-            )
-        else:
-            await self.exec_as_agent(
-                environment,
-                command="curl -fsSL https://antigravity.google/cli/install.sh | bash",
-            )
 
         # Detect container architecture once so local `binaries_dir` uploads match container arch cleanly.
         arch_res = await self.exec_as_agent(environment, command="uname -m")
@@ -573,6 +566,47 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                 if cand.is_file():
                     return str(cand)
             return None
+
+        # 1. Install Antigravity CLI inside container
+        local_agy = _resolve_local_bin(self.options.agy_binary_path, "agy")
+        if local_agy:
+            await environment.upload_file(local_agy, "/tmp/agy_upload")
+            await self.exec_as_agent(
+                environment,
+                command="install -m 755 /tmp/agy_upload $HOME/.local/bin/agy && rm -f /tmp/agy_upload",
+            )
+        else:
+            await self.exec_as_agent(
+                environment,
+                command="curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            )
+
+        # 1b. If using `agy -p` OAuth mode (no GEMINI_API_KEY), upload ONLY clean OAuth auth files
+        # from `agy_auth_dir` (never host conversations, brain, logs, or memory).
+        if self.options.agy_auth_dir:
+            auth_root = Path(self.options.agy_auth_dir)
+            if not auth_root.is_dir():
+                raise ValueError(f"WatchmanInstalledAgent agy_auth_dir does not exist: {auth_root}")
+            forbidden_parts = {"conversations", "brain", "log", "crashes", "presence", "implicit"}
+            for fpath in sorted(auth_root.rglob("*")):
+                if not fpath.is_file():
+                    continue
+                rel = fpath.relative_to(auth_root)
+                if any(part in forbidden_parts for part in rel.parts):
+                    continue
+                if rel.name.endswith(".db") or rel.name == "history.jsonl":
+                    continue
+                rel_posix = rel.as_posix()
+                tmp_dst = f"/tmp/agy_auth_{uuid.uuid4().hex[:8]}"
+                await environment.upload_file(str(fpath), tmp_dst)
+                await self.exec_as_agent(
+                    environment,
+                    command=(
+                        f"mkdir -p \"$HOME/$(dirname {shlex.quote(rel_posix)})\" && "
+                        f"install -m 600 {shlex.quote(tmp_dst)} \"$HOME/{rel_posix}\" && "
+                        f"rm -f {shlex.quote(tmp_dst)}"
+                    ),
+                )
 
         # 2. Install Linux `inmem` binary inside container (optional fallback if release not published yet)
         local_inmem = _resolve_local_bin(self.options.inmem_binary_path, "inmem")
@@ -632,6 +666,9 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         }
         raw_adc = self._get_env("AGY_ADC_AUTH")
         use_adc = bool(raw_adc and raw_adc.strip()) and parse_bool_env_value(raw_adc, name="AGY_ADC_AUTH")
+        if self.options.agy_auth_dir:
+            # Native `agy -p` OAuth mode using uploaded Linux OAuth credential files (no API key).
+            return env
         if use_adc:
             env["AGY_ADC_AUTH"] = "true"
             adc_path = self._get_env("GOOGLE_APPLICATION_CREDENTIALS")
@@ -690,7 +727,7 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
             "allowNonWorkspaceAccess": True,
             "experimental": {"skills": True},
         }
-        if not use_adc and self.model_connection.api_key:
+        if not self.options.agy_auth_dir and not use_adc and self.model_connection.api_key:
             cfg["modelProvider"] = "gateway" if use_gateway else "gemini"
         if custom_models:
             cfg["customModelsConfig"] = {

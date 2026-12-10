@@ -1,7 +1,6 @@
 # 1-task live ATIF smoke-test config for official SUBMIT.md-compliant WatchmanInstalledAgent.
 #
-# Run on Mac (192.168.1.3) once `inmem-linux-aarch64` & `insi-linux-aarch64` finish building
-# and `GEMINI_API_KEY` + `harbor auth login` are set:
+# Run on Mac (192.168.1.3) using native `agy -p` OAuth auth (no GEMINI_API_KEY):
 #   PYTHONPATH=. harbor run --config configs/tb41_official_smoke.yaml
 #
 # Uses exact canonical `terminal-bench/terminal-bench@4.1.0`, `timeout_multiplier: 1.0`,
@@ -29,3 +28,4 @@ agents:
       idle_timeout_sec: 300
       enable_auditor: true
       binaries_dir: /Users/ravikash/Desktop/Projects/linux-builds/out
+      agy_auth_dir: /Users/ravikash/Desktop/Projects/linux-builds/agy-oauth
