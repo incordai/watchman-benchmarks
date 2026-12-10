@@ -311,3 +311,36 @@ def test_check_submit_readiness_catches_multiplier_and_missing_atif() -> None:
         assert any("agent_timeout_multiplier=2.0" in e for e in errs_bad)
 
 
+# Topic: tests
+def test_agy_settings_and_error_replay_match_harbor_contract() -> None:
+    """Verify headless agy settings allow non-workspace edits, register unknown models, and replay stderr on error."""
+    with tempfile.TemporaryDirectory() as td:
+        agent = WatchmanInstalledAgent(
+            logs_dir=Path(td),
+            model_name="google/gemini-4-hydrogen",
+            reasoning_effort="high",
+            auditor_model="google/gemini-4-carbon",
+        )
+        known = agent._parse_known_models("Loading...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen\n")
+        assert agent._model_is_known("gemini-4-hydrogen", known) is True
+        assert agent._model_is_known("gemini-4-carbon", known) is False
+
+        settings_cmd = agent._build_agy_settings_cmd(custom_models=["gemini-4-carbon"])
+        assert '"allowNonWorkspaceAccess": true' in settings_cmd
+        assert '"customModelsConfig"' in settings_cmd
+        assert '"gemini-4-carbon"' in settings_cmd
+
+        phase_cmd = agent._build_phase_exec_cmd(
+            prompt_file="/tmp/p1.txt",
+            model_slug="gemini-4-hydrogen",
+            effort="high",
+            stream_log="/logs/agent/watchman-phase1.stream.jsonl",
+            stderr_log="/logs/agent/watchman-phase1.stderr.log",
+            heartbeat_log="/logs/agent/watchman-phase1.heartbeat.json",
+        )
+        assert phase_cmd.startswith("set -o pipefail;")
+        assert "tail -c 262144 /logs/agent/watchman-phase1.stderr.log >&2" in phase_cmd
+        assert "exit $rc" in phase_cmd
+
+
+

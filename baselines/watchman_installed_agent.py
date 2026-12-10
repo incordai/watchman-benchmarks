@@ -625,7 +625,11 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     # Topic: headless auth env resolution for container execution
     def _build_auth_env(self) -> dict[str, str]:
         """Build container-only auth environment variables without leaking host secrets."""
-        env: dict[str, str] = {"INCORD_OWNER_APPROVAL": "off", "INCORD_HEADLESS_WORKER": "1"}
+        env: dict[str, str] = {
+            "GEMINI_CLI_TRUST_WORKSPACE": "true",
+            "INCORD_OWNER_APPROVAL": "off",
+            "INCORD_HEADLESS_WORKER": "1",
+        }
         raw_adc = self._get_env("AGY_ADC_AUTH")
         use_adc = bool(raw_adc and raw_adc.strip()) and parse_bool_env_value(raw_adc, name="AGY_ADC_AUTH")
         if use_adc:
@@ -657,15 +661,41 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
                 env["GOOGLE_GEMINI_BASE_URL"] = base_url
         return env
 
+    # Topic: agy model catalog parsing
+    @staticmethod
+    def _parse_known_models(stdout: str) -> set[str]:
+        """Parse `agy models` tab-separated slug listing."""
+        known: set[str] = set()
+        for line in stdout.splitlines():
+            parts = [part.strip() for part in line.split("\t")]
+            if len(parts) >= 2 and parts[0] and " " not in parts[0]:
+                known.add(parts[0])
+        return known
+
+    # Topic: agy model catalog parsing
+    @staticmethod
+    def _model_is_known(model: str, known: set[str]) -> bool:
+        """True when `agy models` natively recognizes the base or effort-suffixed model slug."""
+        if model in known:
+            return True
+        return any(f"{model}-{effort}" in known for effort in _REASONING_EFFORT_CHOICES)
+
     # Topic: in-container headless settings bootstrap
-    def _build_agy_settings_cmd(self) -> str:
+    def _build_agy_settings_cmd(self, custom_models: list[str] | None = None) -> str:
         """Write headless Antigravity CLI settings.json inside container (no host config bleed)."""
         use_gateway = bool(self._get_env("AGY_LLM_GATEWAY_URL"))
         raw_adc = self._get_env("AGY_ADC_AUTH")
         use_adc = bool(raw_adc and raw_adc.strip()) and parse_bool_env_value(raw_adc, name="AGY_ADC_AUTH")
-        cfg: dict[str, Any] = {}
-        if not use_adc and not use_gateway:
-            cfg["modelProvider"] = "gemini"
+        cfg: dict[str, Any] = {
+            "allowNonWorkspaceAccess": True,
+            "experimental": {"skills": True},
+        }
+        if not use_adc and self.model_connection.api_key:
+            cfg["modelProvider"] = "gateway" if use_gateway else "gemini"
+        if custom_models:
+            cfg["customModelsConfig"] = {
+                "customModels": {m: {"modelName": m} for m in custom_models if m}
+            }
         payload = json.dumps(cfg)
         return (
             "mkdir -p $HOME/.gemini/antigravity-cli && "
@@ -699,14 +729,21 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
             f"--output-format stream-json --add-dir \"$PWD\" "
             f"{model_flag}{effort_flag}--prompt=\"$(cat {shlex.quote(prompt_file)})\""
         )
+        replay_tail = (
+            f"rc=$?; if [ $rc -ne 0 ]; then "
+            f"tail -c 262144 {shlex.quote(stderr_log)} >&2 2>/dev/null || true; "
+            f"fi; exit $rc"
+        )
         return (
-            "mkdir -p /logs/agent; "
+            "set -o pipefail; mkdir -p /logs/agent; "
             "if [ -x $HOME/.local/bin/inmem ]; then "
             f"$HOME/.local/bin/inmem timeout --idle {idle_sec}s --retries 1 {fb_flag}"
             f"--heartbeat-file {shlex.quote(heartbeat_log)} --verbose 0s {inner_agy} "
             f"2>{shlex.quote(stderr_log)} </dev/null | tee {shlex.quote(stream_log)}; "
+            f"{replay_tail}; "
             "else "
             f"{inner_agy} 2>{shlex.quote(stderr_log)} </dev/null | tee {shlex.quote(stream_log)}; "
+            f"{replay_tail}; "
             "fi"
         )
 
@@ -735,6 +772,32 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
 
         env = self._build_auth_env()
         await self.exec_as_agent(environment, command=self._build_agy_settings_cmd())
+
+        # Register any non-built-in model slugs in customModelsConfig while leaving native slugs untouched.
+        candidate_slugs = [
+            slug
+            for slug in dict.fromkeys((primary_slug, auditor_slug, fallback_slug or ""))
+            if slug
+        ]
+        if candidate_slugs:
+            unknown_slugs = list(candidate_slugs)
+            try:
+                listing = await self.exec_as_agent(
+                    environment,
+                    command="$HOME/.local/bin/agy models </dev/null",
+                    env=env,
+                    timeout_sec=15,
+                )
+                known = self._parse_known_models(listing.stdout or "")
+                if known:
+                    unknown_slugs = [s for s in candidate_slugs if not self._model_is_known(s, known)]
+            except Exception:
+                self.logger.debug("agy models listing unavailable; registering candidate models")
+            if unknown_slugs:
+                await self.exec_as_agent(
+                    environment,
+                    command=self._build_agy_settings_cmd(custom_models=unknown_slugs),
+                )
 
         # Start a fresh ephemeral in-container `inmem` instance isolated to this single trial
         # (lean MEMORY_EMBED_MODE=none keeps memory footprint <100 MB inside task containers).
