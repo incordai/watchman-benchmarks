@@ -1,0 +1,73 @@
+# Phase 1 — 37-Task Preliminary Terminal-Bench 4.1 Run on Native x86_64 Windows Docker.
+#
+# Run on Windows (12 logical CPUs, 8 GiB Docker Desktop RAM, native x86_64 — 2-3x faster than ARM Mac) with:
+#   $env:PYTHONPATH = "."; harbor run --config configs/tb41_phase1_37task_win.yaml
+#
+# Rules enforced:
+# - Canonical dataset version (`terminal-bench/terminal-bench@4.1.0`) — unmodified digests & deadlines
+# - `timeout_multiplier: 1.0`, zero resource/timeout overrides
+# - `n_samples: 1` for Phase 1 preliminary 37-task validation (Phase 4 runs full 66 tasks x 5 trials)
+# - `n_concurrent_trials: 1` fits all 37 <= 4 GB RAM tasks including the 8-CPU tasks (formal-crypto, lake-temp-glm, shadow-relay)
+# - `BaseInstalledAgent` executing 100% inside the container with ATIF-v1.6 `trajectory.json`
+# - Isolated Watchman OAuth account pool (`preferred_account: Shinee`, automatic failover)
+
+job_name: watchman-tb41-phase1-37tasks-win
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+datasets:
+  - name: terminal-bench/terminal-bench
+    version: "4.1.0"
+    task_names:
+      - terminal-bench/atrx-vep-crispr
+      - terminal-bench/batched-eval-parity
+      - terminal-bench/bun-sourcemap-leak
+      - terminal-bench/cargo-flight-dispatch
+      - terminal-bench/coq-block-bound
+      - terminal-bench/embedding-drift-monitor
+      - terminal-bench/fin-saccr-rwa
+      - terminal-bench/foodstuff-beta-activity
+      - terminal-bench/formal-crypto
+      - terminal-bench/freecad-impeller
+      - terminal-bench/freecad-platform-drawing
+      - terminal-bench/freecad-spring-clip
+      - terminal-bench/freight-dispatch-shift
+      - terminal-bench/glycan-ms2-elucidation
+      - terminal-bench/gsea-proteomics
+      - terminal-bench/heat-pump-warranty
+      - terminal-bench/interleaved-vigenere
+      - terminal-bench/kv-live-surgery
+      - terminal-bench/lake-temp-glm
+      - terminal-bench/layout-config-recreation2
+      - terminal-bench/mp-checkpoint-consolidation
+      - terminal-bench/music-harmony
+      - terminal-bench/mvcc-lsm-compaction
+      - terminal-bench/nextjs-performance
+      - terminal-bench/ontology-kg-querying
+      - terminal-bench/photonic-waveguide-routing
+      - terminal-bench/production-planning
+      - terminal-bench/react-lead-form
+      - terminal-bench/retro-console-soc
+      - terminal-bench/risk-scorer-replay
+      - terminal-bench/roy-polymorph-cn
+      - terminal-bench/rs-archive-clone
+      - terminal-bench/session-window-debug
+      - terminal-bench/shadow-relay
+      - terminal-bench/sound-change-cascade
+      - terminal-bench/vllm-deepseek-streaming
+      - terminal-bench/wal-recovery-ordering
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
+      binaries_dir: D:/Projects/watchman-benchmarks/.linux-bins
+      watchman_accounts_dir: D:/Projects/watchman-benchmarks/.watchman-oauth
+      preferred_account: Shinee
