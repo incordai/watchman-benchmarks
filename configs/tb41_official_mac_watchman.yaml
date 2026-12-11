@@ -31,3 +31,4 @@ agents:
       enable_auditor: true
       binaries_dir: /Users/ravikash/Desktop/Projects/linux-builds/out
       watchman_accounts_dir: /Users/ravikash/Library/Application Support/ai.incord.watchman/provider-accounts/antigravity
+      preferred_account: Shinee
