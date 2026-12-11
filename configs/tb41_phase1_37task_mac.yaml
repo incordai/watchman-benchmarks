@@ -1,0 +1,73 @@
+# Phase 1 — 37-Task Preliminary Terminal-Bench 4.1 Run on 8 GB Mac (all 37 CPU tasks <= 4096 MB RAM).
+#
+# Run on Mac (192.168.1.3) with:
+#   PYTHONPATH=. harbor run --config configs/tb41_phase1_37task_mac.yaml
+#
+# Rules enforced:
+# - Canonical dataset version (`terminal-bench/terminal-bench@4.1.0`) — unmodified digests & deadlines
+# - `timeout_multiplier: 1.0`, zero resource/timeout overrides
+# - `n_samples: 1` for Phase 1 preliminary 37-task validation (Phase 4 runs full 66 tasks x 5 trials)
+# - `n_concurrent_trials: 1` keeps Colima Docker safely within 4.8 GiB RAM on 8 GB Mac
+# - `BaseInstalledAgent` executing 100% inside the container with ATIF-v1.6 `trajectory.json`
+# - 4 isolated Mac Watchman OAuth accounts (`preferred_account: Shinee`, automatic failover)
+
+job_name: watchman-tb41-phase1-37tasks
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+datasets:
+  - name: terminal-bench/terminal-bench
+    version: "4.1.0"
+    task_names:
+      - atrx-vep-crispr
+      - batched-eval-parity
+      - bun-sourcemap-leak
+      - cargo-flight-dispatch
+      - coq-block-bound
+      - embedding-drift-monitor
+      - fin-saccr-rwa
+      - foodstuff-beta-activity
+      - formal-crypto
+      - freecad-impeller
+      - freecad-platform-drawing
+      - freecad-spring-clip
+      - freight-dispatch-shift
+      - glycan-ms2-elucidation
+      - gsea-proteomics
+      - heat-pump-warranty
+      - interleaved-vigenere
+      - kv-live-surgery
+      - lake-temp-glm
+      - layout-config-recreation2
+      - mp-checkpoint-consolidation
+      - music-harmony
+      - mvcc-lsm-compaction
+      - nextjs-performance
+      - ontology-kg-querying
+      - photonic-waveguide-routing
+      - production-planning
+      - react-lead-form
+      - retro-console-soc
+      - risk-scorer-replay
+      - roy-polymorph-cn
+      - rs-archive-clone
+      - session-window-debug
+      - shadow-relay
+      - sound-change-cascade
+      - vllm-deepseek-streaming
+      - wal-recovery-ordering
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
+      binaries_dir: /Users/ravikash/Desktop/Projects/linux-builds/out
+      watchman_accounts_dir: /Users/ravikash/Library/Application Support/ai.incord.watchman/provider-accounts/antigravity
+      preferred_account: Shinee
