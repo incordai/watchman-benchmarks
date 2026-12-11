@@ -588,8 +588,12 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     _ACCOUNT_COUNTER: ClassVar[int] = 0
 
     @classmethod
-    def _pick_watchman_oauth_token(cls, accounts_dir: str, preferred_account: str | None = None) -> Path:
-        """Select a logged-in Watchman Antigravity OAuth token file (pinned by label/id or round-robin)."""
+    def _ordered_watchman_oauth_tokens(
+        cls,
+        accounts_dir: str,
+        preferred_account: str | None = None,
+    ) -> list[tuple[str, Path]]:
+        """Return all logged-in Watchman Antigravity OAuth token files ordered with preferred_account first."""
         root = Path(accounts_dir)
         if not root.is_dir():
             raise ValueError(f"WatchmanInstalledAgent watchman_accounts_dir does not exist: {root}")
@@ -604,28 +608,44 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
         )
         if not tokens:
             raise ValueError(f"No Watchman antigravity-oauth-token files found under: {root}")
+
+        id_to_label: dict[str, str] = {}
+        meta_file = root.parent.parent / "provider-accounts.json"
+        if meta_file.is_file():
+            try:
+                meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                for item in (meta.get("accounts") or {}).get("antigravity") or []:
+                    if isinstance(item, dict) and item.get("id"):
+                        id_to_label[str(item["id"]).strip().lower()] = str(item.get("label") or item["id"]).strip()
+            except Exception:
+                pass
+
+        labeled: list[tuple[str, Path]] = []
+        for tok in tokens:
+            acc_id = tok.parent.parent.parent.name
+            label = id_to_label.get(acc_id.lower(), acc_id)
+            safe_label = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in label).strip("_") or acc_id
+            labeled.append((safe_label, tok))
+
         if preferred_account:
             want = preferred_account.strip().lower()
-            # Resolve label (e.g. "Shinee") via Watchman's provider-accounts.json next to provider-accounts/
-            meta_file = root.parent.parent / "provider-accounts.json"
-            target_ids: set[str] = {want}
-            if meta_file.is_file():
-                try:
-                    meta = json.loads(meta_file.read_text(encoding="utf-8"))
-                    for item in (meta.get("accounts") or {}).get("antigravity") or []:
-                        if isinstance(item, dict) and str(item.get("label") or "").strip().lower() == want:
-                            acc_id = str(item.get("id") or "").strip().lower()
-                            if acc_id:
-                                target_ids.add(acc_id)
-                except Exception:
-                    pass
-            for tok in tokens:
-                acc_dir = tok.parent.parent.parent.name.lower()
-                if acc_dir in target_ids:
-                    return tok
-        idx = cls._ACCOUNT_COUNTER % len(tokens)
+            preferred = [
+                pair
+                for pair in labeled
+                if pair[0].lower() == want or pair[1].parent.parent.parent.name.lower() == want
+            ]
+            rest = [pair for pair in labeled if pair not in preferred]
+            if preferred:
+                return preferred + rest
+
+        idx = cls._ACCOUNT_COUNTER % len(labeled)
         cls._ACCOUNT_COUNTER += 1
-        return tokens[idx]
+        return labeled[idx:] + labeled[:idx]
+
+    @classmethod
+    def _pick_watchman_oauth_token(cls, accounts_dir: str, preferred_account: str | None = None) -> Path:
+        """Select the primary logged-in Watchman Antigravity OAuth token file."""
+        return cls._ordered_watchman_oauth_tokens(accounts_dir, preferred_account=preferred_account)[0][1]
 
     # Topic: in-container tool installation
     @override
@@ -686,23 +706,37 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
             )
 
         # 1b. Native `agy -p` OAuth mode (zero GEMINI_API_KEY):
-        # Prefer Watchman's already-logged-in provider-accounts pool (uploading ONLY the single
-        # isolated `antigravity-oauth-token` file — zero host conversations/memory/hooks bleed).
+        # Stage Watchman's logged-in account pool (strictly isolated OAuth token files ONLY — zero host
+        # conversations/memory/hooks bleed) with preferred_account (e.g. Shinee) at slot 00 primary
+        # and all backup accounts under ~/.watchman-accounts/01_*.. for native Watchman failover.
         if self.options.watchman_accounts_dir:
-            token_path = self._pick_watchman_oauth_token(
+            ordered = self._ordered_watchman_oauth_tokens(
                 self.options.watchman_accounts_dir,
                 preferred_account=self.options.preferred_account,
             )
+            primary_tok = ordered[0][1]
             tmp_dst = f"/tmp/agy_oauth_{uuid.uuid4().hex[:8]}"
-            await environment.upload_file(str(token_path), tmp_dst)
+            await environment.upload_file(str(primary_tok), tmp_dst)
             await self.exec_as_agent(
                 environment,
                 command=(
-                    "mkdir -p \"$HOME/.gemini/antigravity-cli\" && "
+                    "mkdir -p \"$HOME/.gemini/antigravity-cli\" \"$HOME/.watchman-accounts\" && "
                     f"install -m 600 {shlex.quote(tmp_dst)} \"$HOME/.gemini/antigravity-cli/antigravity-oauth-token\" && "
                     f"rm -f {shlex.quote(tmp_dst)}"
                 ),
             )
+            for idx, (label, tok_path) in enumerate(ordered):
+                slot = f"{idx:02d}_{label}"
+                tmp_slot = f"/tmp/agy_oauth_{idx}_{uuid.uuid4().hex[:8]}"
+                await environment.upload_file(str(tok_path), tmp_slot)
+                await self.exec_as_agent(
+                    environment,
+                    command=(
+                        f"mkdir -p \"$HOME/.watchman-accounts/{slot}\" && "
+                        f"install -m 600 {shlex.quote(tmp_slot)} \"$HOME/.watchman-accounts/{slot}/antigravity-oauth-token\" && "
+                        f"rm -f {shlex.quote(tmp_slot)}"
+                    ),
+                )
         elif self.options.agy_auth_dir:
             auth_root = Path(self.options.agy_auth_dir)
             if not auth_root.is_dir():
