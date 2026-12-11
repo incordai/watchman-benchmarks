@@ -18,7 +18,7 @@ Current Stage: **Phase 1 (In Progress)**
 
 | Phase | Stage | Goal | Status |
 |---|---|---|---|
-| **1** | **Publish 37-task preliminary results** | 80%+ reported accuracy | 🟢 **In Progress** *(5-task Harbor TB 4.1 verification pilot at 4/5 = 80.0%, 1 trial running; 37-task batch queued next)* |
+| **1** | **Publish 37-task preliminary results** | 80%+ reported accuracy | 🟢 **In Progress** *(37-task Harbor TB 4.1 run `watchman-tb41-phase1-37tasks` live on Mac via `configs/tb41_phase1_37task_mac.yaml`; 5-task pilot already verified 4/5 = 80.0%)* |
 | **2** | **Independent technical review** | Validate methodology and benchmark adapter | ⚪ Upcoming |
 | **3** | **Freeze Watchman benchmark configuration** | Prevent task-specific optimization | ⚪ Upcoming |
 | **4** | **Run complete benchmark** | Follow official evaluation conditions (full 66 tasks × 5 trials) | ⚪ Upcoming |
