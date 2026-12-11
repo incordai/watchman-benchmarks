@@ -508,6 +508,8 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     _PRINT_TIMEOUT = "24h"
     _PHASE_STREAMS: ClassVar[tuple[tuple[str, str], ...]] = (
         ("phase1_worker", "watchman-phase1.stream.jsonl"),
+        ("phase1b_tests_fix", "watchman-phase1b-tests-fix.stream.jsonl"),
+        ("phase1c_security_fix", "watchman-phase1c-security-fix.stream.jsonl"),
         ("phase2_auditor", "watchman-phase2.stream.jsonl"),
         ("phase3_remediation", "watchman-phase3.stream.jsonl"),
         ("phase3b_post_insi_fix", "watchman-phase3b.stream.jsonl"),
