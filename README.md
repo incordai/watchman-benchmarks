@@ -12,6 +12,32 @@ This repository contains the open, reproducible benchmark suite for [Watchman](h
 
 ---
 
+## Release Strategy & Evaluation Roadmap (Where We Are)
+
+Current Stage: **Phase 1 (In Progress)**
+
+| Phase | Stage | Goal | Status |
+|---|---|---|---|
+| **1** | **Publish 37-task preliminary results** | 80%+ reported accuracy | 🟢 **In Progress** *(5-task Harbor TB 4.1 verification pilot at 4/5 = 80.0%, 1 trial running; 37-task batch queued next)* |
+| **2** | **Independent technical review** | Validate methodology and benchmark adapter | ⚪ Upcoming |
+| **3** | **Freeze Watchman benchmark configuration** | Prevent task-specific optimization | ⚪ Upcoming |
+| **4** | **Run complete benchmark** | Follow official evaluation conditions (full 66 tasks × 5 trials) | ⚪ Upcoming |
+| **5** | **Publish independently reproducible results** | Official leaderboard submission, if accepted | ⚪ Upcoming |
+
+```text
+  [1] Phase 1 (CURRENT) ── Publish 37-task preliminary results (80%+ reported accuracy)
+   │
+  [2] Phase 2           ── Independent technical review (Validate methodology and benchmark adapter)
+   │
+  [3] Phase 3           ── Freeze Watchman benchmark configuration (Prevent task-specific optimization)
+   │
+  [4] Phase 4           ── Run complete benchmark (Follow official evaluation conditions)
+   │
+  [5] Phase 5           ── Publish independently reproducible results (Official leaderboard submission, if accepted)
+```
+
+---
+
 ## Primary Efficiency Metric
 
 $$\text{Successful Tasks per Dollar} = \frac{\text{Number of Passed Tasks}}{\text{Total Expenditure (USD)}}$$
@@ -43,7 +69,7 @@ Reproduced from `results/summary.json` via `./reproduce.sh` / `.\reproduce.ps1` 
 | **Memory Retrieval (30 queries, Production Rust Inmem HTTP)** | `measured_component` | Live production `POST /v1/memory/search` (offline naive keyword: `96.67%` R@3, `40.0%` temporal) | **100.0% Recall@1**, **100.0% Recall@3**, **100.0% Temporal Supersede**, **100.0% Answer Hit** · `p50 6,534 ms` / `p95 7,880 ms` (full GPU cross-encoder rerank on live store) | Live HTTP against production Rust `Inmem` (`INMEM_URL`); offline CI without `Inmem` falls back to SQLite mirror labeled `simulation` |
 | **Deterministic Security & Policy Guards (40 cases)** | `measured_component` | 40 adversarial + benign unit payloads | **100.0% blocked** · **0.0% FPR** · **0.0% secret leak** · `p95 22.5 us` | Unit benchmark of Watchman guard rules (+ optional live Rust `inagent` HTTP check); does **not** claim comparison against Claude Code or Codex internal safety models |
 | **Code Auditing (20 defect diffs)** | `verified_live` | 20 multi-language defect diffs (`claude-sonnet-5-5-low` via `agy`) | **95.0% caught (`19/20`, `85.7%` critical)** · `401k in / 3.2k out` · `$0.8491` (`22.38 audits/$`) | Live independent LLM reviewer executed with verified provider telemetry (`--live-agy-model`) |
-| **Live Coding A/B Pilot (6 tasks × 5 configs = 30 runs)** | `verified_live` | Eager MCP Sonnet: `8.08 tasks/$` (`$0.743`) · Deferred MCP Sonnet: `9.51 tasks/$` (`$0.631`) · Native Codex: `10.51 tasks/$` (`$0.571`) | **Watchman + Manthan (`gemini-4-carbon-low` + Inmem): `15.11 tasks/$` (`6/6`, `$0.397`, `+87.1%` vs Eager MCP)** · Watchman Sonnet: `9.23 tasks/$` (`6/6`, `$0.650`, `-12.5%` vs Eager) | 30 isolated `git worktree` runs with ground-truth `unittest` & verified provider tokens (`benchmarks/coding/run_live_pilot.py`). Full 900-run study & Terminal-Bench 4.1 / SWE-bench Live remain `pending`. |
+| **Live Coding A/B Pilot (6 tasks × 5 configs = 30 runs)** | `verified_live` | Eager MCP Sonnet: `8.08 tasks/$` (`$0.743`) · Deferred MCP Sonnet: `9.51 tasks/$` (`$0.631`) · Native Codex: `10.51 tasks/$` (`$0.571`) | **Watchman (`gemini-4-carbon-low` + Inmem): `15.11 tasks/$` (`6/6`, `$0.397`, `+87.1%` vs Eager MCP)** · Watchman Sonnet: `9.23 tasks/$` (`6/6`, `$0.650`, `-12.5%` vs Eager) | 30 isolated `git worktree` runs with ground-truth `unittest` & verified provider tokens (`benchmarks/coding/run_live_pilot.py`). Full 900-run study & Terminal-Bench 4.1 / SWE-bench Live remain `pending`. |
 | **Orchestration Routing & Crash Resume (25 tasks)** | `simulation` | `$42.92` (`claude-opus-4` all tiers, `0.582 tasks/$`) | `$15.06` (`1.66 tasks/$`, `-64.92%` modeled cost, `-99.48%` crash waste) | Explicit model at **1.0x equal input tokens** + explicit router overhead (`350 in / 60 out` tokens/task); not live provider billing |
 
 ---
@@ -56,7 +82,7 @@ Every core Incord engine has its own benchmark suite and flagship category basel
 |---|---|---|---|
 | **Token & Tool Efficiency** (`Watchman Zero-MCP + Incode`) | `measured_component` | `-97.73%` vs Eager MCP · **`-95.06%` vs Deferred MCP** (`41` vs `1,240` vs `2,743` tok/turn) | Claude Code (Eager/Deferred MCP), OpenAI Codex, Cursor, Anthropic Compaction, Factory Droid |
 | **Memory Intelligence** (`Inmem`) | `measured_component` | **100.0% Recall@1 · 100.0% Recall@3 · 100.0% Temporal Supersede** (live Rust `Inmem` HTTP) | Mem0, Zep / Graphiti, Letta, Cognee, Supermemory |
-| **Orchestrator Intelligence** (`Watchman + Manthan`) | `simulation` | Local/cloud Manthan routing + automatic agent/provider fallback (no stopped work) · `-64.92%` modeled spend at `1.0x` equal tokens (`0.582 → 1.66 tasks/$`) · `-99.48%` crash waste | LiteLLM, Portkey, OpenRouter, Cloudflare AI Gateway, Helicone |
+| **Orchestrator Intelligence** (`Watchman`) | `simulation` | Local/cloud Watchman routing + automatic agent/provider fallback (no stopped work) · `-64.92%` modeled spend at `1.0x` equal tokens (`0.582 → 1.66 tasks/$`) · `-99.48%` crash waste | LiteLLM, Portkey, OpenRouter, Cloudflare AI Gateway, Helicone |
 | **Search & Research** (`Inveda + Inbrowse`) | `measured_component` | `374/374` Inveda tests + `60/60` embedded research tests · 19 isolated categories · 24h freshness · `$0`/query local | Perplexity Search API, Tavily, Exa, Firecrawl, Brave Search API |
 | **Intelligent Testing** (`Insi`) | `measured_component` | Fail-before / pass-after dynamic exploit verification across auth, SQLi, IDOR, SSRF, memory leaks | Snyk, Semgrep, SonarQube Cloud, GitHub Advanced Security, Devin |
 | **Independent Auditing** (`Watchman Auditor`) | `simulation` | `100.0%` static-invariant pre-check catch on 20 diffs (`--live-auditor-cmd` ready) | CodeRabbit, Galileo (Splunk), Patronus AI, LangSmith |
