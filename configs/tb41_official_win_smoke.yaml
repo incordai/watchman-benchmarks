@@ -27,3 +27,4 @@ agents:
       enable_auditor: true
       binaries_dir: D:/Projects/watchman-benchmarks/.linux-bins
       watchman_accounts_dir: D:/Projects/watchman-benchmarks/.watchman-oauth
+      preferred_account: account-win-default

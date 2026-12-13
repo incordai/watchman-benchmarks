@@ -1,0 +1,34 @@
+# 5-task Windows Terminal-Bench 4.1 live pilot config (video-recordable in PowerShell).
+#
+# Canonical dataset (`terminal-bench/terminal-bench@4.1.0`), `timeout_multiplier: 1.0`,
+# ZERO timeout/resource overrides (verified by check_submit_readiness.py against SUBMIT.md),
+# Hydrogen (high) coder + Carbon (high) auditor, using your active Windows account (`account-win-default`).
+
+job_name: watchman-tb41-win-5task-pilot
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+datasets:
+  - name: terminal-bench/terminal-bench
+    version: "4.1.0"
+    task_names:
+      - terminal-bench/bun-sourcemap-leak
+      - terminal-bench/embedding-drift-monitor
+      - terminal-bench/html-js-filter
+      - terminal-bench/interleaved-vigenere
+      - terminal-bench/pretrain-shard-corruption
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
+      binaries_dir: D:/Projects/watchman-benchmarks/.linux-bins
+      watchman_accounts_dir: D:/Projects/watchman-benchmarks/.watchman-oauth
+      preferred_account: account-win-default
