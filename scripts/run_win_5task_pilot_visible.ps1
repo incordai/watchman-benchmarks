@@ -9,6 +9,17 @@ param(
 
 $ErrorActionPreference = "Continue"
 $Host.UI.RawUI.WindowTitle = "Watchman TB 4.1 - 5-Task Windows Official Pilot (Live Telemetry)"
+try {
+    $raw = $Host.UI.RawUI
+    $targetW = [Math]::Min(140, $raw.MaxWindowSize.Width)
+    $targetH = [Math]::Min(42, $raw.MaxWindowSize.Height)
+    if ($raw.BufferSize.Width -lt $targetW) {
+        $raw.BufferSize = New-Object System.Management.Automation.Host.Size($targetW, [Math]::Max($raw.BufferSize.Height, 3000))
+    }
+    if ($raw.WindowSize.Width -lt $targetW -or $raw.WindowSize.Height -lt $targetH) {
+        $raw.WindowSize = New-Object System.Management.Automation.Host.Size($targetW, $targetH)
+    }
+} catch {}
 
 $benchDir = "D:\Projects\watchman-benchmarks"
 $configPath = Join-Path $benchDir "configs\tb41_official_win_5task_pilot.yaml"
