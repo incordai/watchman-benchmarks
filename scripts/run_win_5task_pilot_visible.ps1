@@ -1,0 +1,76 @@
+﻿# Visible PowerShell runner for the 5-task Windows Terminal-Bench 4.1 pilot (video-recordable).
+param(
+    [switch]$AutoStart
+)
+
+$ErrorActionPreference = "Continue"
+$Host.UI.RawUI.WindowTitle = "Watchman TB 4.1 - 5-Task Windows Official Pilot (Live Video Recording)"
+
+$benchDir = "D:\Projects\watchman-benchmarks"
+$configPath = Join-Path $benchDir "configs\tb41_official_win_5task_pilot.yaml"
+$uvPy = Join-Path $env:APPDATA "uv\tools\harbor\Scripts\python.exe"
+$ts = Get-Date -Format "yyyyMMdd-HHmmss"
+$logDir = Join-Path $benchDir "jobs"
+New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+$transcriptPath = Join-Path $logDir "pilot-console-$ts.log"
+
+Set-Location $benchDir
+$env:PYTHONPATH = $benchDir
+$env:PYTHONIOENCODING = "utf-8"
+$env:PYTHONUTF8 = "1"
+
+Start-Transcript -Path $transcriptPath -Append | Out-Null
+
+Write-Host "========================================================================" -ForegroundColor Cyan
+Write-Host "  WATCHMAN v1.0.9 — TERMINAL-BENCH 4.1 OFFICIAL 5-TASK WINDOWS PILOT" -ForegroundColor Cyan
+Write-Host "========================================================================" -ForegroundColor Cyan
+Write-Host ("  Started : " + (Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"))
+Write-Host ("  Config  : " + $configPath)
+Write-Host ("  Log     : " + $transcriptPath)
+Write-Host "  Coder   : google/gemini-4-hydrogen (reasoning_effort: high)"
+Write-Host "  Auditor : google/gemini-4-carbon   (reasoning_effort: high)"
+Write-Host "  Account : account-win-default (isolated in-container OAuth)"
+Write-Host ""
+
+Write-Host "--- 1. Docker Engine ---" -ForegroundColor Yellow
+docker info --format "Server={{.ServerVersion}} MemTotal={{.MemTotal}} CPUs={{.NCPU}} OSType={{.OSType}}"
+
+Write-Host ""
+Write-Host "--- 2. Updated Linux x86_64 Binaries (.linux-bins) ---" -ForegroundColor Yellow
+Get-ChildItem (Join-Path $benchDir ".linux-bins") | Sort-Object Name | ForEach-Object {
+    $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0, 12)
+    "{0,-24} {1,11:N0} bytes  {2:yyyy-MM-dd HH:mm}  sha256:{3}" -f $_.Name, $_.Length, $_.LastWriteTime, $h
+}
+
+Write-Host ""
+Write-Host "--- 3. SUBMIT.md Official Readiness Check ---" -ForegroundColor Yellow
+& $uvPy (Join-Path $benchDir "scripts\check_submit_readiness.py") --config $configPath
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "SUBMIT readiness check failed! Aborting." -ForegroundColor Red
+    Stop-Transcript | Out-Null
+    Read-Host "Press Enter to close"
+    exit 1
+}
+
+Write-Host ""
+if (-not $AutoStart) {
+    Write-Host ">>> Start your screen recording now, then press ENTER to launch Harbor <<<" -ForegroundColor Green
+    Read-Host
+}
+
+Write-Host "========================================================================" -ForegroundColor Green
+Write-Host "  RUNNING: harbor run -c $configPath" -ForegroundColor Green
+Write-Host "========================================================================" -ForegroundColor Green
+
+& harbor run -c $configPath
+$rc = $LASTEXITCODE
+
+Write-Host ""
+Write-Host "========================================================================" -ForegroundColor Cyan
+Write-Host "  HARBOR RUN FINISHED (exit code: $rc)" -ForegroundColor Cyan
+Write-Host "  Finished: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')" -ForegroundColor Cyan
+Write-Host "========================================================================" -ForegroundColor Cyan
+
+Stop-Transcript | Out-Null
+Write-Host "Transcript saved to: $transcriptPath"
+Read-Host "Press Enter to close this window"

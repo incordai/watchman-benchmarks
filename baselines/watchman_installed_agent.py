@@ -526,13 +526,13 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
     @override
     def version(self) -> str | None:
         """Return semantic version string for Harbor leaderboard source_filter."""
-        return self._version or "1.0.8"
+        return self._version or "1.0.9"
 
     # Topic: Harbor agent identity
     @override
     def get_version_command(self) -> str | None:
         """Return shell command that prints the installed Watchman agent version inside the container."""
-        return "echo 1.0.8"
+        return "echo 1.0.9"
 
     # Topic: headless auth env resolution for container execution
     @classmethod
@@ -1122,7 +1122,7 @@ class WatchmanInstalledAgent(BaseInstalledAgent):
             session_id=f"watchman-{uuid.uuid4().hex[:12]}",
             agent=Agent(
                 name=self.name(),
-                version=self.version() or "1.0.8",
+                version=self.version() or "1.0.9",
                 model_name=default_model,
                 extra={
                     "reasoning_effort": self.options.reasoning_effort,
