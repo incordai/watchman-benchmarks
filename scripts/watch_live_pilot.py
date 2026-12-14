@@ -81,13 +81,15 @@ def _find_active_trial_container() -> tuple[str, str] | None:
 def _docker_read_agent_logs(cid: str) -> dict[str, str]:
     """Strictly read-only snapshot of `/logs/agent/watchman-*` inside the active trial container."""
     py_snippet = (
-        "import glob, json, os; "
-        "out = {}; "
+        "import glob, json, os\n"
+        "out = {}\n"
         "for p in sorted(glob.glob('/logs/agent/watchman-*')):\n"
         "  try:\n"
-        "    if os.path.isfile(p): out[os.path.basename(p)] = open(p, 'r', encoding='utf-8', errors='replace').read()\n"
-        "  except Exception: pass\n"
-        "print(json.dumps(out))"
+        "    if os.path.isfile(p):\n"
+        "      out[os.path.basename(p)] = open(p, 'r', encoding='utf-8', errors='replace').read()\n"
+        "  except Exception:\n"
+        "    pass\n"
+        "print(json.dumps(out))\n"
     )
     for py in ("python3", "python"):
         try:
@@ -252,42 +254,52 @@ def _check_completed_trials(
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run Harbor pilot with live Watchman/Insi/AI console telemetry.")
-    ap.add_argument("--config", required=True, help="Harbor YAML config path.")
-    ap.add_argument("--job-name", required=True, help="Unique Harbor job name.")
+    ap.add_argument("--config", help="Harbor YAML config path (omit with --attach-job).")
+    ap.add_argument("--job-name", help="Unique Harbor job name.")
     ap.add_argument("--jobs-dir", default="jobs", help="Harbor jobs directory.")
     ap.add_argument("--log-file", required=True, help="Output live log file path.")
+    ap.add_argument("--attach-job", help="Attach read-only to an already-running Harbor job directory.")
+    ap.add_argument("--expected-tasks", type=int, default=5, help="Total tasks expected in --attach-job mode.")
     args = ap.parse_args()
 
     log_path = Path(args.log_file)
-    job_dir = Path(args.jobs_dir) / args.job_name
     logger = LiveLogger(log_path)
 
-    cmd = [
-        "harbor",
-        "run",
-        "-c",
-        args.config,
-        "--job-name",
-        args.job_name,
-        "--jobs-dir",
-        args.jobs_dir,
-    ]
-    logger.emit("WATCHMAN", CYAN, f"Starting Harbor pilot: {' '.join(cmd)}")
-    logger.emit("WATCHMAN", CYAN, f"Live log file: {log_path}")
+    proc: subprocess.Popen[str] | None = None
+    if args.attach_job:
+        job_dir = Path(args.attach_job)
+        logger.emit("WATCHMAN", CYAN, f"Attached live telemetry monitor to running job: {job_dir}")
+        logger.emit("WATCHMAN", CYAN, f"Live log file: {log_path}")
+    else:
+        if not args.config or not args.job_name:
+            raise SystemExit("--config and --job-name are required unless --attach-job is specified")
+        job_dir = Path(args.jobs_dir) / args.job_name
+        cmd = [
+            "harbor",
+            "run",
+            "-c",
+            args.config,
+            "--job-name",
+            args.job_name,
+            "--jobs-dir",
+            args.jobs_dir,
+        ]
+        logger.emit("WATCHMAN", CYAN, f"Starting Harbor pilot: {' '.join(cmd)}")
+        logger.emit("WATCHMAN", CYAN, f"Live log file: {log_path}")
 
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
-    # Run Harbor quietly to avoid Rich progress-bar clobbering the live event feed, while writing all artifacts identically.
-    proc = subprocess.Popen(
-        cmd + ["--quiet"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-    )
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        # Run Harbor quietly to avoid Rich progress-bar clobbering the live event feed, while writing all artifacts identically.
+        proc = subprocess.Popen(
+            cmd + ["--quiet"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+        )
 
     active_cid: str | None = None
     active_cname: str | None = None
@@ -300,7 +312,7 @@ def main() -> int:
 
     try:
         while True:
-            rc = proc.poll()
+            rc = proc.poll() if proc is not None else None
 
             # 1. Track active container & stream live `/logs/agent/watchman-*`
             found = _find_active_trial_container()
@@ -386,7 +398,7 @@ def main() -> int:
 
             if rc is not None:
                 # Drain Harbor's final summary stdout
-                if proc.stdout:
+                if proc is not None and proc.stdout:
                     rem = proc.stdout.read()
                     for ln in rem.splitlines():
                         s = ln.strip()
@@ -394,15 +406,18 @@ def main() -> int:
                             logger.emit("HARBOR", DIM, s[:200])
                 _check_completed_trials(logger, job_dir, reported_trials, score)
                 break
+            if proc is None and score[1] >= args.expected_tasks:
+                break
 
             time.sleep(2.0)
 
+        exit_rc = int(proc.returncode or 0) if proc is not None else 0
         logger.emit(
             "SUMMARY",
             GREEN if score[0] == score[1] and score[1] > 0 else CYAN,
-            f"PILOT COMPLETE — SCORE: {score[0]}/{score[1]} (exit={proc.returncode}) | job={job_dir}",
+            f"PILOT COMPLETE — SCORE: {score[0]}/{score[1]} (exit={exit_rc}) | job={job_dir}",
         )
-        return int(proc.returncode or 0)
+        return exit_rc
     finally:
         logger.close()
 
