@@ -15,11 +15,11 @@ datasets:
   - name: harbor-index/harbor-index
     version: latest
     task_names:
-      - algotune-optimize-matrix-sqrt
-      - bix-cpg-density-jackdaw
-      - gso-speedup-numpy-strings
-      - swebenchverified-fix-annotate-xy-array-copy
-      - swebenchverified-fix-django-mti-parent-link
+      - harbor-index/algotune-optimize-matrix-sqrt
+      - harbor-index/bix-cpg-density-jackdaw
+      - harbor-index/gso-speedup-numpy-strings
+      - harbor-index/swebenchverified-fix-annotate-xy-array-copy
+      - harbor-index/swebenchverified-fix-django-mti-parent-link
 
 agents:
   - name: watchman

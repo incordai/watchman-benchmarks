@@ -1,0 +1,39 @@
+# 5-task Windows Harbor-Index 1.0 deterministic pilot config (NO --upload, ZERO judge API keys needed).
+#
+# Uses canonical `harbor-index/harbor-index@latest`, `timeout_multiplier: 1.0`,
+# ZERO timeout/resource overrides, Hydrogen (high) coder + Carbon (high) cold auditor,
+# all 8 staged Watchman Linux binaries (.linux-bins), and all 5 Watchman OAuth accounts
+# (.watchman-oauth, `account-win-default` primary + 4 failover slots).
+
+job_name: watchman-harbor-index-win-5task-pilot
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+environment:
+  env:
+    ALLOWED_HOSTS: api.openai.com,api.anthropic.com,generativelanguage.googleapis.com
+
+datasets:
+  - name: harbor-index/harbor-index
+    version: latest
+    task_names:
+      - harbor-index/algotune-optimize-matrix-sqrt
+      - harbor-index/bix-cpg-density-jackdaw
+      - harbor-index/gso-speedup-numpy-strings
+      - harbor-index/swebenchverified-fix-annotate-xy-array-copy
+      - harbor-index/swebenchverified-fix-django-mti-parent-link
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true
+      binaries_dir: D:/Projects/watchman-benchmarks/.linux-bins
+      watchman_accounts_dir: D:/Projects/watchman-benchmarks/.watchman-oauth
+      preferred_account: account-win-default
