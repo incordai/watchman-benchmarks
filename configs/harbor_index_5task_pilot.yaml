@@ -1,0 +1,33 @@
+# 5-task deterministic Harbor-Index pilot config (NO --upload, ZERO LLM-judge API keys required).
+# Covers 4 distinct Harbor-Index deterministic domains (algotune, bix, gso, swebenchverified)
+# before launching the full 80-task x 5-trial official --upload run.
+
+job_name: watchman-harbor-index-5task-pilot
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 1
+
+environment:
+  env:
+    ALLOWED_HOSTS: api.openai.com,api.anthropic.com,generativelanguage.googleapis.com
+
+datasets:
+  - name: harbor-index/harbor-index
+    version: latest
+    task_names:
+      - algotune-optimize-matrix-sqrt
+      - bix-cpg-density-jackdaw
+      - gso-speedup-numpy-strings
+      - swebenchverified-fix-annotate-xy-array-copy
+      - swebenchverified-fix-django-mti-parent-link
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true

@@ -405,31 +405,38 @@ def compute_phase_cost_usd(
 
 # Topic: general-purpose Watchman prompts (zero benchmark-specific hints)
 def build_general_worker_prompt(instruction: str) -> str:
-    """Return a clean, task-agnostic software engineering prompt for Phase 1."""
+    """Return a clean, task-agnostic engineering and verification prompt for Phase 1."""
     return (
         "Complete the following task directly in the current workspace.\n"
-        "Follow standard software engineering discipline:\n"
-        "1. Inspect the repository, read all relevant files, and understand every requirement.\n"
+        "Follow disciplined, general-purpose engineering and verification:\n"
+        "1. Inspect the workspace, read all relevant files, and list every required deliverable, "
+        "exact output path, schema/format, and accuracy or performance requirement.\n"
         "2. Implement a clean, general solution without hardcoding test fixtures.\n"
-        "3. Run relevant build, unit, and edge-case verification checks before finishing, "
-        "and remove any temporary scratch files you created outside deliverables.\n\n"
+        "3. Verify every claim with executable checks before finishing: run unit and edge-case tests, "
+        "measure numerical tolerance and wall-clock timing against any baseline when optimizing, "
+        "validate mathematical or logical derivations with a quick script when applicable, "
+        "confirm every required deliverable file path and output format matches the specification verbatim, "
+        "and remove any temporary scratch files created outside deliverables.\n\n"
         f"{instruction}\n"
     )
 
 
 # Topic: general-purpose Watchman cold auditor prompt
 def build_general_auditor_prompt(instruction: str, insi_summary: str) -> str:
-    """Return a clean, task-agnostic read-only code review prompt for Phase 2."""
+    """Return a clean, task-agnostic read-only review and contract audit prompt for Phase 2."""
     gate_section = (
         f"\nAutomated check output:\n{insi_summary[:1800]}\n" if insi_summary.strip() else ""
     )
     return (
         "You are an independent read-only reviewer auditing the current workspace against the task specification.\n"
         "Do NOT modify repository files; place any temporary test copies under /tmp and remove them before finishing.\n"
-        "1. Inspect modified files and run targeted verification checks against the specification and edge cases.\n"
-        "2. Emit one concise fenced ```json block with keys: "
+        "1. Inspect deliverables and run targeted executable verification checks against the specification, "
+        "edge cases, numerical/timing baselines, or independent script checks.\n"
+        "2. Confirm every required output file path, schema, formatting, and non-empty deliverable matches "
+        "the specification verbatim.\n"
+        "3. Emit one concise fenced ```json block with keys: "
         '{"verdict":"PASS or FAIL","issues":["..."],"repro_command":"...","observed_output":"...","recommended_fix":"..."}.\n'
-        "Only return FAIL when you have concretely reproduced an unmet requirement or bug.\n"
+        "Only return FAIL when you have concretely reproduced an unmet requirement, format mismatch, or bug.\n"
         f"{gate_section}\n"
         f"Task specification:\n{instruction}\n"
     )

@@ -1,0 +1,53 @@
+# Official SUBMIT.md-compliant Harbor job config for Harbor-Index 1.0 (80 tasks, leaderboard: harbor-index-1-3).
+#
+# Run unmodified with (supply your verifier ANTHROPIC_API_KEY via --ve; never commit real keys):
+#   uv run harbor run --config configs/harbor_index_official_watchman.yaml \
+#     --ve ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" \
+#     --upload --public
+#
+# Guarantees required by harbor-index/harbor-index-1.0/leaderboard/SUBMIT.md:
+# - Canonical dataset (`harbor-index/harbor-index@latest`) — unmodified digests
+# - `n_samples: 5` (required >= 5 trials per task across all 80 tasks)
+# - `timeout_multiplier: 1.0` and ZERO agent/verifier/environment timeout or resource overrides
+# - Official LLM-judge ensemble pinned (`JUDGE_MODELS: '["claude-opus-5"]'`, `JUDGE_REPEATS: "3"`)
+# - `BaseInstalledAgent` executing 100% inside the container with ATIF-v1.6 `trajectory.json`
+# - Fresh ephemeral in-container `inmem` per trial (zero cross-trial contamination)
+
+job_name: watchman-harbor-index-official
+n_samples: 5
+timeout_multiplier: 1.0
+n_concurrent_trials: 4
+
+retry:
+  max_retries: 3
+  exclude_exceptions:
+    - BadRequestError
+    - RateLimitError
+    - AgentTimeoutError
+    - VerifierTimeoutError
+    - RewardFileNotFoundError
+
+environment:
+  env:
+    ALLOWED_HOSTS: api.openai.com,api.anthropic.com,generativelanguage.googleapis.com
+
+verifier:
+  env:
+    JUDGE_MODELS: '["claude-opus-5"]'
+    JUDGE_REPEATS: "3"
+    JUDGE_CONCURRENCY: "4"
+
+datasets:
+  - name: harbor-index/harbor-index
+    version: latest
+
+agents:
+  - name: watchman
+    import_path: baselines.watchman_installed_agent:WatchmanInstalledAgent
+    model_name: google/gemini-4-hydrogen
+    kwargs:
+      reasoning_effort: high
+      auditor_model: google/gemini-4-carbon
+      fallback_model: google/gemini-4-carbon
+      idle_timeout_sec: 300
+      enable_auditor: true

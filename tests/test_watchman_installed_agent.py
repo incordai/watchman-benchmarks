@@ -77,6 +77,32 @@ def test_official_job_yaml_passes_submit_md_static_analysis_rules() -> None:
 
 
 # Topic: tests
+def test_harbor_index_official_job_yaml_passes_submit_md_rules() -> None:
+    """Verify configs/harbor_index_official_watchman.yaml satisfies Harbor-Index 1.0 SUBMIT.md CI checks."""
+    raw = yaml.safe_load((ROOT / "configs" / "harbor_index_official_watchman.yaml").read_text(encoding="utf-8"))
+    cfg = JobConfig.model_validate(raw)
+
+    assert cfg.timeout_multiplier in (None, 1.0)
+    assert cfg.agent_timeout_multiplier is None
+    assert cfg.verifier_timeout_multiplier is None
+    assert cfg.n_samples >= 5
+    assert len(cfg.datasets) == 1
+    assert cfg.datasets[0].path is None
+    assert cfg.datasets[0].name == "harbor-index/harbor-index"
+    assert cfg.verifier.env.get("JUDGE_MODELS") == '["claude-opus-5"]'
+    assert cfg.verifier.env.get("JUDGE_REPEATS") == "3"
+    assert len(cfg.agents) == 1
+    assert cfg.agents[0].name == "watchman"
+    assert cfg.agents[0].override_timeout_sec is None
+    assert cfg.verifier.override_timeout_sec is None
+
+    pilot_raw = yaml.safe_load((ROOT / "configs" / "harbor_index_5task_pilot.yaml").read_text(encoding="utf-8"))
+    pilot_cfg = JobConfig.model_validate(pilot_raw)
+    assert pilot_cfg.timeout_multiplier in (None, 1.0)
+    assert len(pilot_cfg.datasets[0].task_names or []) == 5
+
+
+# Topic: tests
 def test_atif_v16_trajectory_generation_and_schema_validation() -> None:
     """Verify populate_context_post_run emits schema-valid ATIF-v1.6 trajectory.json across all phases."""
     with tempfile.TemporaryDirectory() as td:
