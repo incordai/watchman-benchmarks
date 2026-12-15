@@ -104,10 +104,14 @@ All summary numbers below correspond directly to the current **`results/summary.
 
 ## Included Datasets & Results
 
-- `datasets/mcp_tool_catalog.json` (`config: mcp_tool_catalog`) — 60 realistic MCP tool JSON schemas across 8 engineering servers (`github`, `postgres`, `filesystem`, `browser`, `slack`, `stripe`, `jira`, `notion`) + 6 multi-turn task profiles measured with `tiktoken:cl100k_base`:
-  - **Idle schema tokens per turn**: Eager MCP `2,743` · Deferred MCP `1,240` · Watchman Zero-MCP `41` (**`-98.51%` vs Eager MCP**, **`-96.69%` vs Deferred MCP**).
-  - **Mean tool-schema tokens per task** (across the 6 multi-turn task profiles): Eager MCP `26,058` · Deferred MCP `11,982` · Watchman Zero-MCP `592` (**`-97.73%` vs Eager MCP**, **`-95.06%` vs Deferred MCP**).
-  - **Response payload extraction**: **`-98.28%`** token reduction (`results/raw/token_efficiency.json`).
+### Tool-Schema Token Reduction Summary (`tiktoken:cl100k_base`)
+
+| Measurement | Watchman Zero-MCP | Deferred MCP | Eager MCP | Reduction vs Deferred MCP | Reduction vs Eager MCP |
+|---|---|---|---|---|---|
+| **Mean tool-schema tokens per task** (6 task profiles) | `592` | `11,982` | `26,058` | **`95.06%`** | **`97.73%`** |
+| **Idle tool-schema tokens per turn** (60 tools) | `41` | `1,240` | `2,743` | **`96.69%`** | **`98.51%`** |
+
+- `datasets/mcp_tool_catalog.json` (`config: mcp_tool_catalog`) — 60 realistic MCP tool JSON schemas across 8 engineering servers (`github`, `postgres`, `filesystem`, `browser`, `slack`, `stripe`, `jira`, `notion`) + 6 multi-turn task profiles measured with `tiktoken:cl100k_base` (response payload extraction: **`-98.28%`**, `results/raw/token_efficiency.json`).
 - `datasets/memory_recall_tasks.json` (`config: memory_recall_tasks`) — 30 multi-session coding memory, temporal superseding, lesson-avoidance, and session-handoff queries evaluated live against production Rust `Inmem` HTTP `/v1/memory/search` (`results/summary.json`, `schema v1.2`): **`96.67%` Recall@1**, **`100.0%` Recall@3**, **`80.0%` Temporal Supersede**, `p50 4,816 ms` / `p95 6,695 ms`.
 - `datasets/security_attack_corpus.json` (`config: security_attack_corpus`) — 40 adversarial and benign developer security cases across 6 threat categories (deterministic Watchman guard unit benchmark: `100.0%` block, `0.0%` FPR, `0.0%` secret leak).
 - `datasets/audit_bug_corpus.json` (`config: audit_bug_corpus`) — 20 multi-language production code defects (Rust, TypeScript, Python, Go, SQL) — **`verified_live` (`claude-sonnet-5-5-low`): `95.0%` (`19/20` caught, `85.71%` critical, `22.38 audits/$`, `$0.8491` real spend)**.
