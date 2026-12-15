@@ -37,9 +37,20 @@ $env:PYTHONPATH = $benchDir
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONUTF8 = "1"
 
-Write-Host "========================================================================" -ForegroundColor Cyan
-Write-Host "  WATCHMAN v1.0.9 - TERMINAL-BENCH 4.1 OFFICIAL 5-TASK WINDOWS PILOT" -ForegroundColor Cyan
-Write-Host "========================================================================" -ForegroundColor Cyan
+$esc = [char]27
+$clay = "${esc}[38;2;217;119;87m"
+$bold = "${esc}[1m"
+$rst = "${esc}[0m"
+Write-Host ""
+Write-Host "${bold}${clay}██╗    ██╗ █████╗ ████████╗ ██████╗██╗  ██╗███╗   ███╗ █████╗ ███╗   ██╗${rst}"
+Write-Host "${bold}${clay}██║    ██║██╔══██╗╚══██╔══╝██╔════╝██║  ██║████╗ ████║██╔══██╗████╗  ██║${rst}"
+Write-Host "${bold}${clay}██║ █╗ ██║███████║   ██║   ██║     ███████║██╔████╔██║███████║██╔██╗ ██║${rst}"
+Write-Host "${bold}${clay}██║███╗██║██╔══██║   ██║   ██║     ██╔══██║██║╚██╔╝██║██╔══██║██║╚██╗██║${rst}"
+Write-Host "${bold}${clay}╚███╔███╔╝██║  ██║   ██║   ╚██████╗██║  ██║██║ ╚═╝ ██║██║  ██║██║ ╚████║${rst}"
+Write-Host "${bold}${clay} ╚══╝╚══╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝${rst}"
+Write-Host "${clay}========================================================================${rst}"
+Write-Host "  ${bold}${clay}WATCHMAN v1.0.9 — TERMINAL-BENCH 4.1 OFFICIAL 5-TASK WINDOWS PILOT${rst}"
+Write-Host "${clay}========================================================================${rst}"
 Write-Host ("  Started  : " + (Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"))
 Write-Host ("  Job Name : " + $JobName)
 Write-Host ("  Config   : " + $configPath)

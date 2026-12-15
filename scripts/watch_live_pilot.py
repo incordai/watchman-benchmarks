@@ -51,6 +51,18 @@ BLUE = "\x1b[94m"
 BOLD = "\x1b[1m"
 
 
+# Clay-orange Watchman logo banner (#D97757)
+CLAY_ORANGE = "#d97757"
+WATCHMAN_BANNER_LINES: tuple[str, ...] = (
+    "██╗    ██╗ █████╗ ████████╗ ██████╗██╗  ██╗███╗   ███╗ █████╗ ███╗   ██╗",
+    "██║    ██║██╔══██╗╚══██╔══╝██╔════╝██║  ██║████╗ ████║██╔══██╗████╗  ██║",
+    "██║ █╗ ██║███████║   ██║   ██║     ███████║██╔████╔██║███████║██╔██╗ ██║",
+    "██║███╗██║██╔══██║   ██║   ██║     ██╔══██║██║╚██╔╝██║██╔══██║██║╚██╗██║",
+    "╚███╔███╔╝██║  ██║   ██║   ╚██████╗██║  ██║██║ ╚═╝ ██║██║  ██║██║ ╚████║",
+    " ╚══╝╚══╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝",
+)
+
+
 def _ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
@@ -406,19 +418,25 @@ class LiveDashboard:
         term = shutil.get_terminal_size((120, 36))
         height = max(20, term.lines)
 
-        # Header (3 lines) + Bottom timeline panel (min 8, max 13 lines) + Top live log gets the rest
+        # Header (9 lines with clay-orange WATCHMAN ASCII banner on tall windows, else compact 3 lines)
+        # + Bottom timeline panel (min 8, max 13 lines) + Top live log gets the rest
+        show_banner = height >= 28 and term.columns >= 84
+        header_size = 9 if show_banner else 3
         visible_tasks = min(len(self.task_order), 7) if self.task_order else 2
         bottom_size = max(8, min(14, visible_tasks + 6))
-        log_lines_budget = max(6, height - 3 - bottom_size - 2)
+        log_lines_budget = max(6, height - header_size - bottom_size - 2)
 
-        # 1. Header bar
+        # 1. Header bar (clay-orange WATCHMAN ASCII logo + live job/model metadata)
         hdr = Text()
-        hdr.append(" WATCHMAN v1.0.9 ", style="bold black on cyan")
-        hdr.append(" TERMINAL-BENCH 4.1 LIVE PILOT  ", style="bold cyan")
+        if show_banner:
+            for line in WATCHMAN_BANNER_LINES:
+                hdr.append(line + "\n", style=f"bold {CLAY_ORANGE}")
+        hdr.append(" WATCHMAN v1.0.9 ", style=f"bold black on {CLAY_ORANGE}")
+        hdr.append(" TERMINAL-BENCH 4.1 LIVE PILOT  ", style=f"bold {CLAY_ORANGE}")
         hdr.append(f"Job: {self.job_name}  ", style="white")
         hdr.append(f"Coder: {self.coder_model.split('/')[-1]}  ", style="dim")
         hdr.append(f"Auditor: {self.auditor_model.split('/')[-1]}", style="dim")
-        header_panel = Panel(hdr, style="cyan", padding=(0, 1))
+        header_panel = Panel(hdr, border_style=CLAY_ORANGE, padding=(0, 1))
 
         # 2. Top scrolling live terminal / AI / Insi activity log
         log_text = Text()
@@ -456,7 +474,7 @@ class LiveDashboard:
 
         layout = Layout()
         layout.split_column(
-            Layout(header_panel, name="header", size=3),
+            Layout(header_panel, name="header", size=header_size),
             Layout(log_panel, name="logs", ratio=1),
             Layout(bottom_panel, name="timeline", size=bottom_size),
         )
